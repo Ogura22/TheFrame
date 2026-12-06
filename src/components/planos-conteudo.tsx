@@ -22,11 +22,12 @@ import {
 import { useClinica } from "@/lib/clinica-context";
 import { createClient } from "@/lib/supabase/client";
 import { formatCurrency } from "@/lib/mock-data";
+import { toISODate } from "@/lib/agenda-types";
 
 function proximoMes() {
   const d = new Date();
   d.setMonth(d.getMonth() + 1);
-  return d.toISOString().slice(0, 10);
+  return toISODate(d);
 }
 
 export function PlanosConteudo() {

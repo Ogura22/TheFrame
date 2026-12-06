@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatCurrency, gerarSlots, type Reserva } from "@/lib/mock-data";
+import { toISODate } from "@/lib/agenda-types";
 
 interface SalaBasica {
   id: string;
@@ -12,10 +13,6 @@ interface SalaBasica {
 
 const HORAS_GRADE = gerarSlots("07:00", "20:00", 30);
 const ROW_HEIGHT = 32; // px por bloco de 30min
-
-function toISODate(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
 
 function slotIndex(hora: string) {
   const [h, m] = hora.split(":").map(Number);

@@ -42,6 +42,7 @@ import { useClinica } from "@/lib/clinica-context";
 import { createClient } from "@/lib/supabase/client";
 import { getPlanoAtivo } from "@/lib/plano-ativo";
 import { formatCurrency, formatDuracao, gerarSlots } from "@/lib/mock-data";
+import { toISODate } from "@/lib/agenda-types";
 import type { ItemDb, PlanoDb, SalaDb } from "@/lib/db-types";
 
 const COMISSAO_PCT = 0.08;
@@ -53,10 +54,6 @@ function horasEntre(a: string, b: string) {
   const [h1, m1] = a.split(":").map(Number);
   const [h2, m2] = b.split(":").map(Number);
   return (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
-}
-
-function toISODate(d: Date) {
-  return d.toISOString().slice(0, 10);
 }
 
 function paraCatalogo(item: ItemDb): CatalogItem {

@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { WeekView } from "@/components/agenda/week-view";
 import { MonthView } from "@/components/agenda/month-view";
 import { ViewSwitcher } from "@/components/agenda/view-switcher";
-import type { EventoAgenda, ModoVisaoAgenda } from "@/lib/agenda-types";
+import { toISODate, type EventoAgenda, type ModoVisaoAgenda } from "@/lib/agenda-types";
 import { formatCurrency, formatDuracao, gerarSlots } from "@/lib/mock-data";
 import type { PlanoDb, ReservaDb, StatusReservaDb } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
@@ -46,10 +46,6 @@ const TAXA_GATEWAY_PCT = 0.0299;
 const HORARIOS = gerarSlots("07:00", "24:00", 30);
 
 type ReservaView = ReservaDb & { sala_nome: string };
-
-function toISODate(d: Date) {
-  return d.toISOString().slice(0, 10);
-}
 
 function horasEntre(a: string, b: string) {
   const [h1, m1] = a.split(":").map(Number);
