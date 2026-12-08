@@ -19,6 +19,7 @@ import { SalasTab } from "@/components/clinica/salas-tab";
 import { PoliticaTab } from "@/components/clinica/politica-tab";
 import { NotificacoesTab } from "@/components/clinica/notificacoes-tab";
 import { PlanosTab } from "@/components/clinica/planos-tab";
+import { EstornosCard } from "@/components/clinica/estornos-card";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -53,7 +54,18 @@ type ReservaView = ReservaDb & {
   sala: string;
   dr: string;
   materiais: string[];
+  valorItens: number;
 };
+
+/**
+ * Entra no financeiro: reserva paga e não cancelada, ou cancelada pelo
+ * cliente no app (o estorno é descontado à parte). Ficam de fora as
+ * canceladas automaticamente: substituídas por um reagendamento (o valor
+ * passou para a reserva nova) ou pagas depois de o horário ser ocupado.
+ */
+function contaNoFinanceiro(r: ReservaDb) {
+  return r.pago && (r.status !== "cancelada" || !!r.cancelada_em);
+}
 
 function reservasParaEventos(reservas: ReservaView[]): EventoAgenda[] {
   return reservas.map((r) => ({
@@ -106,7 +118,7 @@ export default function ClinicaPage() {
       const { data } = await supabase
         .from("reservas")
         .select(
-          "*, salas(nome), perfis:cliente_id(nome), reserva_itens(quantidade, itens(nome))"
+          "*, salas(nome), perfis:cliente_id(nome), reserva_itens(quantidade, preco_unitario, itens(nome))"
         )
         .eq("clinica_id", clinicaId)
         .order("dia", { ascending: false });
@@ -114,7 +126,7 @@ export default function ClinicaPage() {
       type Linha = ReservaDb & {
         salas: { nome: string } | null;
         perfis: { nome: string } | null;
-        reserva_itens: (Pick<ReservaItemDb, "quantidade"> & {
+        reserva_itens: (Pick<ReservaItemDb, "quantidade" | "preco_unitario"> & {
           itens: Pick<ItemDb, "nome"> | null;
         })[];
       };
@@ -133,6 +145,7 @@ export default function ClinicaPage() {
           materiais: r.reserva_itens.map(
             (ri) => `${ri.itens?.nome ?? "Item"} (x${ri.quantidade})`
           ),
+          valorItens: r.reserva_itens.reduce((s, ri) => s + ri.quantidade * ri.preco_unitario, 0),
         }))
       );
       setCarregandoReservas(false);
@@ -157,9 +170,20 @@ export default function ClinicaPage() {
     if (!error) setSalas((l) => l.filter((s) => s.id !== id));
   }
 
-  const faturamentoBruto = reservas.reduce((acc, r) => acc + r.valor, 0);
-  const comissao = faturamentoBruto * 0.08;
-  const netoClinica = faturamentoBruto - comissao;
+  // A clínica recebe a sala e os itens pelo split; comissão e taxa são pagas
+  // pelo cliente à parte e ficam com a plataforma.
+  const contabilizadas = reservas.filter(contaNoFinanceiro);
+  const recebido = contabilizadas.reduce((acc, r) => acc + r.valor + r.valorItens, 0);
+  const canceladasComEstorno = contabilizadas.filter(
+    (r) => r.status === "cancelada" && (r.valor_estorno ?? 0) > 0
+  );
+  const estornosRealizados = canceladasComEstorno
+    .filter((r) => r.estorno_realizado_em)
+    .reduce((acc, r) => acc + (r.valor_estorno ?? 0), 0);
+  const estornosPendentes = canceladasComEstorno
+    .filter((r) => !r.estorno_realizado_em)
+    .reduce((acc, r) => acc + (r.valor_estorno ?? 0), 0);
+  const netoClinica = recebido - estornosRealizados - estornosPendentes;
   const pendentes = reservas.filter((r) => !r.pago && r.status !== "cancelada");
 
   return (
@@ -404,32 +428,50 @@ export default function ClinicaPage() {
         </TabsContent>
 
         <TabsContent value="financeiro" className="mt-4 space-y-4">
+
           <div className="grid gap-4 sm:grid-cols-3">
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Faturamento bruto</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatCurrency(faturamentoBruto)}
-                </CardTitle>
+                <CardDescription>Recebido (sala e itens)</CardDescription>
+                <CardTitle className="text-2xl">{formatCurrency(recebido)}</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  {contabilizadas.length} reserva(s) paga(s)
+                </p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Comissão da plataforma (8%)</CardDescription>
+                <CardDescription>Estornos</CardDescription>
                 <CardTitle className="text-2xl">
-                  {formatCurrency(comissao)}
+                  {formatCurrency(estornosRealizados + estornosPendentes)}
                 </CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  {formatCurrency(estornosRealizados)} realizado(s) ·{" "}
+                  {formatCurrency(estornosPendentes)} pendente(s)
+                </p>
               </CardHeader>
             </Card>
             <Card>
               <CardHeader className="pb-2">
                 <CardDescription>Líquido da clínica</CardDescription>
-                <CardTitle className="text-2xl">
-                  {formatCurrency(netoClinica)}
-                </CardTitle>
+                <CardTitle className="text-2xl">{formatCurrency(netoClinica)}</CardTitle>
+                <p className="text-xs text-muted-foreground">Recebido menos estornos</p>
               </CardHeader>
             </Card>
           </div>
+          <p className="text-xs text-muted-foreground">
+            A comissão da plataforma (8%) e a taxa de pagamento (2,99%) são pagas pelo
+            cliente à parte e não saem do valor da clínica.
+          </p>
+
+          <EstornosCard
+            reservas={reservas}
+            onAtualizada={(id, estornoRealizadoEm) =>
+              setReservas((l) =>
+                l.map((r) => (r.id === id ? { ...r, estorno_realizado_em: estornoRealizadoEm } : r))
+              )
+            }
+          />
 
           <Card>
             <CardHeader>

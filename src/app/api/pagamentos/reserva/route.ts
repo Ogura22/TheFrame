@@ -1,19 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { gerarSlots } from "@/lib/mock-data";
 import { calcularReserva, horasEntre } from "@/lib/precos";
-import { AsaasErro, criarClienteAsaas, criarCobrancaAsaas } from "@/lib/asaas";
+import { AsaasErro } from "@/lib/asaas";
 import {
+  FINS_RESERVA as FINS,
+  HORARIOS_RESERVA as HORARIOS,
   MINUTOS_SEGURANDO_HORARIO,
+  cpfValido,
+  criarCobrancaComRetorno,
   existeConflito,
+  garantirClienteAsaas,
   hojeBrasil,
+  horasMinimasDoCliente,
   liberarReservasExpiradas,
 } from "@/lib/pagamentos";
 
-const HORARIOS = gerarSlots("07:00", "24:00", 30);
-// O fim é exclusivo: pode ser qualquer horário depois do primeiro, até 24:00.
-const FINS = [...HORARIOS.slice(1), "24:00"];
 
 interface Pedido {
   salaId: string;
@@ -27,17 +29,6 @@ interface Pedido {
 
 function erro(mensagem: string, status = 400) {
   return NextResponse.json({ erro: mensagem }, { status });
-}
-
-function cpfValido(cpf: string) {
-  if (!/^\d{11}$/.test(cpf) || /^(\d)\1{10}$/.test(cpf)) return false;
-  for (const tamanho of [9, 10]) {
-    let soma = 0;
-    for (let i = 0; i < tamanho; i++) soma += Number(cpf[i]) * (tamanho + 1 - i);
-    const digito = ((soma * 10) % 11) % 10;
-    if (digito !== Number(cpf[tamanho])) return false;
-  }
-  return true;
 }
 
 export async function POST(request: NextRequest) {
@@ -84,26 +75,7 @@ export async function POST(request: NextRequest) {
 
   // Regra do plano: mínimo de horas por reserva.
   const horas = horasEntre(pedido.inicio, pedido.fim);
-  const { data: assinatura } = await admin
-    .from("assinaturas")
-    .select("planos(horas_minimas)")
-    .eq("cliente_id", user.id)
-    .eq("status", "ativa")
-    .maybeSingle();
-  let horasMinimas: number = 1;
-  const doPlano = (assinatura?.planos as unknown as { horas_minimas: number } | null)
-    ?.horas_minimas;
-  if (doPlano != null) {
-    horasMinimas = doPlano;
-  } else {
-    const { data: avulso } = await admin
-      .from("planos")
-      .select("horas_minimas")
-      .eq("clinica_id", sala.clinica_id)
-      .eq("tipo", "avulso")
-      .maybeSingle();
-    horasMinimas = (avulso?.horas_minimas as number | undefined) ?? 1;
-  }
+  const horasMinimas = await horasMinimasDoCliente(admin, user.id, sala.clinica_id);
   if (horas < horasMinimas) return erro(`Seu plano exige no mínimo ${horasMinimas}h por reserva.`);
 
   // Itens: preço e estoque vêm do banco, nunca do navegador.
@@ -182,50 +154,20 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    let clienteAsaas = perfil.asaas_customer_id;
-    if (!clienteAsaas) {
-      clienteAsaas = (
-        await criarClienteAsaas({
-          nome: perfil.nome,
-          cpf,
-          email: perfil.email,
-          celular: perfil.celular,
-          referencia: perfil.id,
-        })
-      ).id;
-      await admin.from("perfis").update({ asaas_customer_id: clienteAsaas }).eq("id", perfil.id);
-    }
-
-    // O Asaas só aceita URL de retorno do domínio cadastrado na conta (Minha
-    // Conta → Informações). APP_URL fixa esse domínio, para não depender do
-    // endereço pelo qual o cliente abriu o site (ex.: links de deploy da
-    // Vercel). Em localhost não há retorno: o cliente volta por "Minhas reservas".
-    const origem = (process.env.APP_URL ?? request.nextUrl.origin).replace(/\/+$/, "");
-    const dadosCobranca = {
-      clienteId: clienteAsaas,
-      metodo: pedido.metodo,
-      valor: valores.totalGeral,
-      vencimento: hojeBrasil(),
-      descricao: `Reserva ${sala.nome} — ${pedido.dia.split("-").reverse().join("/")} ${pedido.inicio}–${pedido.fim}`,
-      referencia: reserva.id,
-      carteiraClinica: carteira,
-      valorClinica: valores.valorClinica,
-      urlRetorno: origem.startsWith("https://")
-        ? `${origem}/cliente/pagamento?reserva=${reserva.id}`
-        : undefined,
-    };
-    let cobranca;
-    try {
-      cobranca = await criarCobrancaAsaas(dadosCobranca);
-    } catch (e) {
-      // Domínio não cadastrado ou diferente: cobra sem o retorno automático
-      // em vez de travar o pagamento.
-      const erroDeRetorno =
-        e instanceof AsaasErro && /successUrl|dom[ií]nio/i.test(e.message);
-      if (!erroDeRetorno || !dadosCobranca.urlRetorno) throw e;
-      console.warn("Asaas recusou a URL de retorno; cobrando sem ela:", e.message);
-      cobranca = await criarCobrancaAsaas({ ...dadosCobranca, urlRetorno: undefined });
-    }
+    const clienteAsaas = await garantirClienteAsaas(admin, perfil, cpf);
+    const cobranca = await criarCobrancaComRetorno(
+      {
+        clienteId: clienteAsaas,
+        metodo: pedido.metodo,
+        valor: valores.totalGeral,
+        vencimento: hojeBrasil(),
+        descricao: `Reserva ${sala.nome} — ${pedido.dia.split("-").reverse().join("/")} ${pedido.inicio}–${pedido.fim}`,
+        referencia: reserva.id,
+        carteiraClinica: carteira,
+        valorClinica: valores.valorClinica,
+      },
+      request.nextUrl.origin
+    );
 
     await admin
       .from("reservas")

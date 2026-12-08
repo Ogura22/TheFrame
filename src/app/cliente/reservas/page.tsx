@@ -38,16 +38,30 @@ import { MonthView } from "@/components/agenda/month-view";
 import { ViewSwitcher } from "@/components/agenda/view-switcher";
 import { toISODate, type EventoAgenda, type ModoVisaoAgenda } from "@/lib/agenda-types";
 import { formatCurrency, formatDuracao, gerarSlots } from "@/lib/mock-data";
-import type { PlanoDb, ReservaDb, StatusReservaDb } from "@/lib/db-types";
+import type { MetodoPagamento, PlanoDb, ReservaDb, StatusReservaDb } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
 import { useClinica } from "@/lib/clinica-context";
 import { getPlanoAtivo } from "@/lib/plano-ativo";
+import { calcularReserva, centavos } from "@/lib/precos";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 
-const COMISSAO_PCT = 0.08;
-const TAXA_GATEWAY_PCT = 0.0299;
 const HORARIOS = gerarSlots("07:00", "24:00", 30);
 
 type ReservaView = ReservaDb & { sala_nome: string };
+
+interface PreviaCancelamento {
+  valorPago: number;
+  valorEstorno: number;
+  dentroDoPrazo: boolean;
+  horasLimite: number;
+  percentualRetido: number;
+}
+
+/** Cancelada pelo cliente no app (tem estorno calculado pela política). */
+function canceladaPeloCliente(r: ReservaDb) {
+  return r.status === "cancelada" && !!r.cancelada_em;
+}
 
 /** Reserva criada no checkout que ainda espera o pagamento no Asaas. */
 function aguardandoPagamento(r: ReservaDb) {
@@ -82,6 +96,17 @@ export default function MinhasReservasPage() {
   const [bloqueados, setBloqueados] = useState<string[]>([]);
   const [termosReagendamentoOpen, setTermosReagendamentoOpen] = useState(false);
   const [planoAtivo, setPlanoAtivo] = useState<PlanoDb | null>(null);
+  const [metodoDiferenca, setMetodoDiferenca] = useState<MetodoPagamento>("pix");
+  const [temCpf, setTemCpf] = useState(true);
+  const [cpf, setCpf] = useState("");
+  const [erroReagendamento, setErroReagendamento] = useState<string | null>(null);
+  const [enviandoReagendamento, setEnviandoReagendamento] = useState(false);
+  const [cancelando, setCancelando] = useState<ReservaView | null>(null);
+  const [previaCancelamento, setPreviaCancelamento] = useState<PreviaCancelamento | null>(null);
+  const [erroCancelamento, setErroCancelamento] = useState<string | null>(null);
+  const [enviandoCancelamento, setEnviandoCancelamento] = useState(false);
+  // Primeiro sugere reagendar; só depois mostra a política e o estorno.
+  const [etapaCancelamento, setEtapaCancelamento] = useState<"sugestao" | "confirmar">("sugestao");
   const [politicaGeral, setPoliticaGeral] = useState<number | null>(null);
   const [visao, setVisao] = useState<"lista" | ModoVisaoAgenda>("lista");
   const [diaSelecionado, setDiaSelecionado] = useState(new Date());
@@ -93,6 +118,12 @@ export default function MinhasReservasPage() {
     supabase.auth.getUser().then(({ data }) => {
       if (!data.user) return;
       getPlanoAtivo(clinicaId, data.user.id).then(setPlanoAtivo);
+      supabase
+        .from("perfis")
+        .select("cpf")
+        .eq("id", data.user.id)
+        .maybeSingle()
+        .then(({ data: perfil }) => setTemCpf(!!perfil?.cpf));
     });
     supabase
       .from("politicas_cancelamento")
@@ -179,11 +210,13 @@ export default function MinhasReservasPage() {
 
   const hojeISO = toISODate(new Date());
 
+  // Canceladas pelo cliente continuam em "Próximas" até a data passar, para o
+  // estorno a combinar com a clínica ficar visível.
   const proximas = lista
-    .filter((r) => r.dia >= hojeISO && r.status !== "cancelada")
+    .filter((r) => r.dia >= hojeISO && (r.status !== "cancelada" || canceladaPeloCliente(r)))
     .sort((a, b) => a.dia.localeCompare(b.dia));
   const historico = lista
-    .filter((r) => r.dia < hojeISO || r.status === "cancelada")
+    .filter((r) => r.dia < hojeISO || (r.status === "cancelada" && !canceladaPeloCliente(r)))
     .sort((a, b) => b.dia.localeCompare(a.dia));
 
   const limiteHoras = planoAtivo?.horas_antecedencia_remarcacao ?? politicaGeral ?? null;
@@ -199,14 +232,17 @@ export default function MinhasReservasPage() {
     horasAteReservaOriginal !== null &&
     horasAteReservaOriginal < limiteHoras;
 
+  // Mesmo cálculo do servidor (/api/pagamentos/reagendar): preço por hora da
+  // reserva original; se aumentar, paga só a diferença.
   const horasNovoRange = novoRange ? horasEntre(novoRange[0], novoRange[1]) : 0;
-  const valorHoraReagendando = reagendando
-    ? reagendando.valor / horasEntre(reagendando.hora_inicio.slice(0, 5), reagendando.hora_fim.slice(0, 5))
+  const horasAtuais = reagendando
+    ? horasEntre(reagendando.hora_inicio.slice(0, 5), reagendando.hora_fim.slice(0, 5))
     : 0;
-  const novoValorBase = valorHoraReagendando * horasNovoRange;
-  const novaComissao = novoValorBase * COMISSAO_PCT;
-  const novaTaxaGateway = novoValorBase * TAXA_GATEWAY_PCT;
-  const novoTotal = novoValorBase + novaComissao + novaTaxaGateway;
+  const valorHoraReagendando = reagendando ? reagendando.valor / horasAtuais : 0;
+  const horasExtras = horasNovoRange - horasAtuais;
+  const diferenca = horasExtras > 0 ? calcularReserva(horasExtras, valorHoraReagendando) : null;
+  const salaNaoUsada =
+    horasExtras < 0 ? centavos(valorHoraReagendando * -horasExtras) : 0;
 
   const eventos: EventoAgenda[] = lista.map((r) => ({
     id: r.id,
@@ -232,6 +268,7 @@ export default function MinhasReservasPage() {
   }
 
   function abrirReagendamento(r: ReservaView) {
+    setErroReagendamento(null);
     setReagendando(r);
     setNovaData(new Date(`${r.dia}T00:00:00`));
     setNovoRange([r.hora_inicio.slice(0, 5), r.hora_fim.slice(0, 5)]);
@@ -239,26 +276,88 @@ export default function MinhasReservasPage() {
 
   async function confirmarReagendamento() {
     if (!reagendando || !novaData || !novoRange) return;
-    const supabase = createClient();
-    await supabase
-      .from("reservas")
-      .update({
+    setEnviandoReagendamento(true);
+    setErroReagendamento(null);
+    const resposta = await fetch("/api/pagamentos/reagendar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        reservaId: reagendando.id,
         dia: toISODate(novaData),
-        hora_inicio: novoRange[0],
-        hora_fim: novoRange[1],
-        valor: novoValorBase,
-        // Mantém o pago: o pagamento original continua valendo para o novo horário.
-        status: "pendente",
-      })
-      .eq("id", reagendando.id);
+        inicio: novoRange[0],
+        fim: novoRange[1],
+        metodo: diferenca ? metodoDiferenca : undefined,
+        cpf: diferenca && !temCpf ? cpf : undefined,
+      }),
+    }).catch(() => null);
+    const corpo = (await resposta?.json().catch(() => null)) as
+      | { modo?: "reagendado" | "pagamento"; url?: string; erro?: string }
+      | null;
+    setEnviandoReagendamento(false);
+
+    if (!resposta?.ok || !corpo?.modo) {
+      setErroReagendamento(
+        corpo?.erro ??
+          (resposta
+            ? `Não foi possível reagendar (erro ${resposta.status}). Tente novamente.`
+            : "Sem conexão com o servidor. Tente novamente.")
+      );
+      return;
+    }
+    if (corpo.modo === "pagamento" && corpo.url) {
+      window.location.href = corpo.url;
+      return;
+    }
     setReagendando(null);
     await carregarReservas();
   }
 
-  async function cancelar(id: string) {
-    const supabase = createClient();
-    await supabase.from("reservas").update({ status: "cancelada" }).eq("id", id);
-    setLista((l) => l.map((r) => (r.id === id ? { ...r, status: "cancelada" } : r)));
+  function abrirCancelamento(r: ReservaView) {
+    setCancelando(r);
+    setEtapaCancelamento("sugestao");
+    setPreviaCancelamento(null);
+    setErroCancelamento(null);
+  }
+
+  function reagendarEmVezDeCancelar() {
+    if (!cancelando) return;
+    const r = cancelando;
+    setCancelando(null);
+    abrirReagendamento(r);
+  }
+
+  async function seguirComCancelamento() {
+    if (!cancelando) return;
+    const r = cancelando;
+    setEtapaCancelamento("confirmar");
+    const resposta = await fetch(`/api/pagamentos/cancelar?reserva=${r.id}`).catch(() => null);
+    const corpo = (await resposta?.json().catch(() => null)) as
+      | (PreviaCancelamento & { erro?: string })
+      | null;
+    if (!resposta?.ok || !corpo || corpo.erro) {
+      setErroCancelamento(corpo?.erro ?? "Não foi possível consultar a política de cancelamento.");
+      return;
+    }
+    setPreviaCancelamento(corpo);
+  }
+
+  async function confirmarCancelamento() {
+    if (!cancelando) return;
+    setEnviandoCancelamento(true);
+    setErroCancelamento(null);
+    const resposta = await fetch("/api/pagamentos/cancelar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reservaId: cancelando.id }),
+    }).catch(() => null);
+    const corpo = (await resposta?.json().catch(() => null)) as { erro?: string } | null;
+    setEnviandoCancelamento(false);
+    if (!resposta?.ok) {
+      setErroCancelamento(corpo?.erro ?? "Não foi possível cancelar. Tente novamente.");
+      return;
+    }
+    setCancelando(null);
+    await carregarReservas();
   }
 
   function ReservaCard({ r, podeAgir }: { r: ReservaView; podeAgir: boolean }) {
@@ -279,9 +378,19 @@ export default function MinhasReservasPage() {
               {formatDuracao(horasEntre(r.hora_inicio.slice(0, 5), r.hora_fim.slice(0, 5)))})
             </p>
             <p className="text-xs text-muted-foreground">
+              {r.reagenda_de && !r.pago ? "Diferença do reagendamento: " : ""}
               {formatCurrency(r.valor_total ?? r.valor)} · {r.pago ? "Pago" : "Pagamento pendente"}
             </p>
             <StatusBadge status={r.status} aguardandoPgto={aguardandoPagamento(r)} />
+            {canceladaPeloCliente(r) && (
+              <p className="text-xs text-muted-foreground">
+                {(r.valor_estorno ?? 0) === 0
+                  ? "Cancelada fora do prazo, sem estorno pela política da clínica."
+                  : r.estorno_realizado_em
+                    ? `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} realizado pela clínica em ${new Date(r.estorno_realizado_em).toLocaleDateString("pt-BR")}.`
+                    : `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} pendente: entre em contato com a clínica.`}
+              </p>
+            )}
           </div>
           {podeAgir && aguardandoPagamento(r) && (
             <div className="flex shrink-0 flex-col gap-1.5">
@@ -306,7 +415,7 @@ export default function MinhasReservasPage() {
                 size="sm"
                 variant="ghost"
                 className="text-destructive hover:text-destructive"
-                onClick={() => cancelar(r.id)}
+                onClick={() => abrirCancelamento(r)}
               >
                 Cancelar
               </Button>
@@ -465,9 +574,8 @@ export default function MinhasReservasPage() {
           <DialogHeader>
             <DialogTitle>Reagendar reserva</DialogTitle>
             <DialogDescription>
-              O reagendamento precisa ser confirmado pela clínica antes de
-              valer — a reserva fica como &quot;Aguardando aprovação&quot;
-              até lá.
+              O novo horário vale assim que você confirmar e a clínica é
+              avisada. Se a nova duração for maior, você paga só a diferença.
             </DialogDescription>
           </DialogHeader>
 
@@ -528,33 +636,106 @@ export default function MinhasReservasPage() {
                 <div className="space-y-1.5 text-sm">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Nova duração</span>
-                    <span>{formatDuracao(horasNovoRange)}</span>
+                    <span>
+                      {formatDuracao(horasNovoRange)}
+                      <span className="text-muted-foreground">
+                        {" "}(antes {formatDuracao(horasAtuais)})
+                      </span>
+                    </span>
                   </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Locação da sala</span>
-                    <span>{formatCurrency(novoValorBase)}</span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Comissão plataforma (8%)</span>
-                    <span>{formatCurrency(novaComissao)}</span>
-                  </div>
-                  <div className="flex justify-between text-muted-foreground">
-                    <span>Taxa gateway (2,99%)</span>
-                    <span>{formatCurrency(novaTaxaGateway)}</span>
-                  </div>
-                  <Separator className="my-1" />
-                  <div className="flex justify-between font-semibold">
-                    <span>Novo total</span>
-                    <span>{formatCurrency(novoTotal)}</span>
-                  </div>
+                  {diferenca ? (
+                    <>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Sala ({formatDuracao(horasExtras)} a mais)</span>
+                        <span>{formatCurrency(diferenca.valorBase)}</span>
+                      </div>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Comissão plataforma (8%)</span>
+                        <span>{formatCurrency(diferenca.comissao)}</span>
+                      </div>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Taxa gateway (2,99%)</span>
+                        <span>{formatCurrency(diferenca.taxaGateway)}</span>
+                      </div>
+                      <Separator className="my-1" />
+                      <div className="flex justify-between font-semibold">
+                        <span>Diferença a pagar</span>
+                        <span>{formatCurrency(diferenca.totalGeral)}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="flex justify-between font-semibold">
+                      <span>A pagar</span>
+                      <span>{formatCurrency(0)}</span>
+                    </div>
+                  )}
                 </div>
+
+                {salaNaoUsada > 0 && (
+                  <div className="rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-800">
+                    A nova duração é menor que a reservada. A diferença de{" "}
+                    {formatCurrency(salaNaoUsada)} não é devolvida automaticamente:
+                    em caso de estorno, entre em contato com a clínica.
+                  </div>
+                )}
+
+                {diferenca && (
+                  <div className="space-y-3">
+                    <div>
+                      <p className="mb-2 text-sm font-medium">Pagar a diferença com</p>
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        {(
+                          [
+                            ["pix", "Pix", "Aprovação na hora"],
+                            ["cartao", "Cartão de crédito", "À vista"],
+                          ] as const
+                        ).map(([valor, titulo, detalhe]) => (
+                          <button
+                            key={valor}
+                            type="button"
+                            onClick={() => setMetodoDiferenca(valor)}
+                            className={cn(
+                              "rounded-md border px-3 py-2 text-left transition-colors",
+                              metodoDiferenca === valor
+                                ? "border-primary bg-primary/5 ring-1 ring-primary"
+                                : "hover:bg-muted"
+                            )}
+                          >
+                            <p className="font-medium">{titulo}</p>
+                            <p className="text-xs text-muted-foreground">{detalhe}</p>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {!temCpf && (
+                      <div className="space-y-1.5">
+                        <Label htmlFor="cpf-reagendamento">CPF do pagador</Label>
+                        <Input
+                          id="cpf-reagendamento"
+                          inputMode="numeric"
+                          placeholder="000.000.000-00"
+                          value={cpf}
+                          onChange={(e) => setCpf(e.target.value)}
+                        />
+                      </div>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      O novo horário fica reservado por 30 minutos para o
+                      pagamento. Até lá, sua reserva atual continua valendo.
+                    </p>
+                  </div>
+                )}
               </>
             )}
           </div>
 
+          {erroReagendamento && (
+            <p className="text-sm text-destructive">{erroReagendamento}</p>
+          )}
+
           <DialogFooter>
             <Button
-              disabled={!novaData || !novoRange}
+              disabled={!novaData || !novoRange || enviandoReagendamento}
               onClick={() => setTermosReagendamentoOpen(true)}
             >
               Seguir com a confirmação
@@ -563,11 +744,101 @@ export default function MinhasReservasPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!cancelando} onOpenChange={(open) => !open && setCancelando(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Cancelar reserva</DialogTitle>
+            {cancelando && (
+              <DialogDescription>
+                {cancelando.sala_nome} ·{" "}
+                {new Date(`${cancelando.dia}T00:00:00`).toLocaleDateString("pt-BR")} ·{" "}
+                {cancelando.hora_inicio.slice(0, 5)}–{cancelando.hora_fim.slice(0, 5)}
+              </DialogDescription>
+            )}
+          </DialogHeader>
+
+          {etapaCancelamento === "sugestao" && (
+            <>
+              <div className="space-y-2 text-sm">
+                <p className="font-medium">Você não prefere reagendar?</p>
+                <p className="text-muted-foreground">
+                  Você pode trocar para outro dia ou horário sem perder o que já pagou.
+                  No cancelamento, o estorno segue a política da clínica e a comissão e a
+                  taxa da plataforma não são devolvidas.
+                </p>
+              </div>
+              <DialogFooter>
+                <Button
+                  variant="ghost"
+                  className="text-destructive hover:text-destructive"
+                  onClick={seguirComCancelamento}
+                >
+                  Quero cancelar
+                </Button>
+                <Button onClick={reagendarEmVezDeCancelar}>Reagendar</Button>
+              </DialogFooter>
+            </>
+          )}
+
+          {etapaCancelamento === "confirmar" && !previaCancelamento && !erroCancelamento && (
+            <p className="text-sm text-muted-foreground">Consultando a política da clínica...</p>
+          )}
+
+          {etapaCancelamento === "confirmar" && previaCancelamento && (
+            <div className="space-y-3 text-sm">
+              <p className="text-muted-foreground">
+                Política da clínica: cancelamentos com {previaCancelamento.horasLimite}h ou mais de
+                antecedência têm estorno integral. Fora desse prazo, a clínica retém{" "}
+                {previaCancelamento.percentualRetido}% do valor.
+              </p>
+              <div className="space-y-1.5">
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Valor da reserva (sala e itens)</span>
+                  <span>{formatCurrency(previaCancelamento.valorPago)}</span>
+                </div>
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Situação</span>
+                  <span>{previaCancelamento.dentroDoPrazo ? "Dentro do prazo" : "Fora do prazo"}</span>
+                </div>
+                <Separator className="my-1" />
+                <div className="flex justify-between font-semibold">
+                  <span>Estorno</span>
+                  <span>{formatCurrency(previaCancelamento.valorEstorno)}</span>
+                </div>
+              </div>
+              <div className="rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-800">
+                {previaCancelamento.valorEstorno > 0
+                  ? `O estorno não é feito automaticamente: para receber ${formatCurrency(previaCancelamento.valorEstorno)}, entre em contato com a clínica.`
+                  : "Pela política da clínica, este cancelamento não tem estorno."}{" "}
+                Comissão e taxa da plataforma não são estornadas.
+              </div>
+            </div>
+          )}
+
+          {erroCancelamento && <p className="text-sm text-destructive">{erroCancelamento}</p>}
+
+          {etapaCancelamento === "confirmar" && (
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setCancelando(null)}>
+                Voltar
+              </Button>
+              <Button
+                variant="destructive"
+                disabled={!previaCancelamento || enviandoCancelamento}
+                onClick={confirmarCancelamento}
+              >
+                {enviandoCancelamento ? "Cancelando..." : "Confirmar cancelamento"}
+              </Button>
+            </DialogFooter>
+          )}
+        </DialogContent>
+      </Dialog>
+
       <TermsGateDialog
         open={termosReagendamentoOpen}
         onOpenChange={setTermosReagendamentoOpen}
         onConfirm={confirmarReagendamento}
-        confirmLabel="Confirmar reagendamento"
+        confirmLabel={diferenca ? "Confirmar e pagar a diferença" : "Confirmar reagendamento"}
       />
     </div>
   );

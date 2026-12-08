@@ -78,6 +78,10 @@ export interface ReservaDb {
   pagamento_metodo: MetodoPagamento | null;
   valor_total: number | null;
   expira_em: string | null;
+  reagenda_de: string | null;
+  cancelada_em: string | null;
+  valor_estorno: number | null;
+  estorno_realizado_em: string | null;
   created_at: string;
 }
 
