@@ -196,10 +196,12 @@ export async function POST(request: NextRequest) {
       await admin.from("perfis").update({ asaas_customer_id: clienteAsaas }).eq("id", perfil.id);
     }
 
-    // O Asaas só aceita URL de retorno do domínio cadastrado na conta, então
-    // em localhost o cliente volta pelo app em "Minhas reservas".
-    const origem = request.nextUrl.origin;
-    const cobranca = await criarCobrancaAsaas({
+    // O Asaas só aceita URL de retorno do domínio cadastrado na conta (Minha
+    // Conta → Informações). APP_URL fixa esse domínio, para não depender do
+    // endereço pelo qual o cliente abriu o site (ex.: links de deploy da
+    // Vercel). Em localhost não há retorno: o cliente volta por "Minhas reservas".
+    const origem = (process.env.APP_URL ?? request.nextUrl.origin).replace(/\/+$/, "");
+    const dadosCobranca = {
       clienteId: clienteAsaas,
       metodo: pedido.metodo,
       valor: valores.totalGeral,
@@ -211,7 +213,19 @@ export async function POST(request: NextRequest) {
       urlRetorno: origem.startsWith("https://")
         ? `${origem}/cliente/pagamento?reserva=${reserva.id}`
         : undefined,
-    });
+    };
+    let cobranca;
+    try {
+      cobranca = await criarCobrancaAsaas(dadosCobranca);
+    } catch (e) {
+      // Domínio não cadastrado ou diferente: cobra sem o retorno automático
+      // em vez de travar o pagamento.
+      const erroDeRetorno =
+        e instanceof AsaasErro && /successUrl|dom[ií]nio/i.test(e.message);
+      if (!erroDeRetorno || !dadosCobranca.urlRetorno) throw e;
+      console.warn("Asaas recusou a URL de retorno; cobrando sem ela:", e.message);
+      cobranca = await criarCobrancaAsaas({ ...dadosCobranca, urlRetorno: undefined });
+    }
 
     await admin
       .from("reservas")

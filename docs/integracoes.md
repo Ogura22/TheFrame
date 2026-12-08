@@ -37,6 +37,7 @@ reinicie o `npm run dev`.
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave de servidor (`sb_secret_...`). Só no servidor |
 | `ASAAS_API_KEY` | Chave da conta da **plataforma** no Asaas. No `.env.local`, escreva `\$aact_...` (com a barra); na Vercel, sem a barra |
 | `ASAAS_API_URL` | Opcional. Vazio = sandbox (`https://api-sandbox.asaas.com/v3`). Produção: `https://api.asaas.com/v3` |
+| `APP_URL` | Só na Vercel: `https://goudcoworking.vercel.app` (mesmo domínio cadastrado no Asaas). Base da URL de retorno após o pagamento; se o Asaas recusar o domínio, o app cobra sem retorno automático |
 | `ASAAS_WEBHOOK_TOKEN` | Token configurado no webhook do painel do Asaas; o app compara com o header `asaas-access-token` |
 
 ## Supabase
@@ -122,6 +123,9 @@ plataforma = comissão + taxa − tarifa do Asaas
 ## Checklist sandbox → produção
 
 - [ ] Conta real da plataforma aprovada no Asaas (definir CPF ou CNPJ)
+- [ ] Site `https://goudcoworking.vercel.app` cadastrado na conta real da
+      plataforma (*Minha Conta → Informações*). Um só, vale para todas as
+      clínicas; sem ele o Asaas recusa a URL de retorno (`callback.successUrl`)
 - [ ] Split habilitado na conta real
 - [ ] `ASAAS_API_KEY` de produção na Vercel
 - [ ] `ASAAS_API_URL=https://api.asaas.com/v3` na Vercel
@@ -139,5 +143,6 @@ plataforma = comissão + taxa − tarifa do Asaas
 | "O email informado é inválido." | E-mail sem domínio completo (ex.: `teste3@teste3`) | Corrigido: `criarClienteAsaas` só envia e-mail válido |
 | "A criação de Split de pagamento está desabilitada." | Split desligado na conta da plataforma | Habilitar na conta da plataforma, não na da clínica |
 | "Contas de pessoa física (CPF) não podem criar subcontas" | Conta da plataforma é CPF | Criar a conta da clínica manualmente ou usar CNPJ |
+| "Não há nenhum domínio configurado em sua conta." | Conta da plataforma sem site cadastrado (só acontece fora do localhost, onde o app envia URL de retorno) | Cadastrar `https://goudcoworking.vercel.app` em *Minha Conta → Informações* na conta da plataforma |
 | Login funciona na Vercel e falha no localhost | `.env.local` com URL/chave de outro projeto Supabase | Copiar as variáveis da Vercel e reiniciar o `npm run dev` |
 | Pagamento parado em "Aguardando" no localhost | Webhook não alcança o localhost | Esperado; testar na Vercel ou abrir "Minhas reservas" |
