@@ -1,0 +1,142 @@
+import "server-only";
+
+// Cliente mínimo da API do Asaas (v3). Docs: https://docs.asaas.com
+//
+// Variáveis de ambiente:
+//   ASAAS_API_KEY        chave da conta da plataforma. No .env.local, escreva
+//                        com barra antes do cifrão: ASAAS_API_KEY=\$aact_...
+//                        (sem a barra o Next.js trata "$aact..." como variável
+//                        e a chave chega vazia). Na Vercel, cole sem a barra.
+//   ASAAS_API_URL        opcional; padrão é o sandbox. Produção:
+//                        https://api.asaas.com/v3
+//   ASAAS_WEBHOOK_TOKEN  token configurado no webhook do painel do Asaas.
+
+const URL_PADRAO = "https://api-sandbox.asaas.com/v3";
+
+export class AsaasErro extends Error {
+  constructor(
+    message: string,
+    public status: number
+  ) {
+    super(message);
+  }
+}
+
+async function asaas<T>(caminho: string, init: RequestInit = {}): Promise<T> {
+  const chave = process.env.ASAAS_API_KEY;
+  if (!chave) throw new AsaasErro("ASAAS_API_KEY não configurada.", 500);
+
+  const resposta = await fetch(`${process.env.ASAAS_API_URL ?? URL_PADRAO}${caminho}`, {
+    ...init,
+    headers: {
+      "Content-Type": "application/json",
+      "User-Agent": "TheFrame",
+      access_token: chave,
+      ...init.headers,
+    },
+    cache: "no-store",
+  });
+
+  const corpo = await resposta.json().catch(() => null);
+  if (!resposta.ok) {
+    const descricao =
+      (corpo as { errors?: { description?: string }[] } | null)?.errors?.[0]
+        ?.description ?? `Erro ${resposta.status} no Asaas.`;
+    throw new AsaasErro(descricao, resposta.status);
+  }
+  return corpo as T;
+}
+
+export interface ClienteAsaas {
+  id: string;
+}
+
+function emailValido(email?: string | null) {
+  return !!email && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim());
+}
+
+export function criarClienteAsaas(dados: {
+  nome: string;
+  cpf: string;
+  email?: string | null;
+  celular?: string | null;
+  referencia: string;
+}) {
+  return asaas<ClienteAsaas>("/customers", {
+    method: "POST",
+    body: JSON.stringify({
+      name: dados.nome,
+      cpfCnpj: dados.cpf,
+      // E-mail é opcional no Asaas, mas um inválido (ex.: "a@b", sem domínio
+      // completo) faz a criação do cliente falhar. Só envia se parecer válido.
+      email: emailValido(dados.email) ? dados.email!.trim() : undefined,
+      mobilePhone: dados.celular?.replace(/\D/g, "") || undefined,
+      externalReference: dados.referencia,
+      // Avisos de cobrança vão pelo próprio app, não por e-mail/SMS do Asaas.
+      notificationDisabled: true,
+    }),
+  });
+}
+
+export type StatusCobrancaAsaas =
+  | "PENDING"
+  | "RECEIVED"
+  | "CONFIRMED"
+  | "OVERDUE"
+  | "REFUNDED"
+  | "RECEIVED_IN_CASH"
+  | "REFUND_REQUESTED"
+  | "REFUND_IN_PROGRESS"
+  | "CHARGEBACK_REQUESTED"
+  | "CHARGEBACK_DISPUTE"
+  | "AWAITING_CHARGEBACK_REVERSAL"
+  | "DUNNING_REQUESTED"
+  | "DUNNING_RECEIVED"
+  | "AWAITING_RISK_ANALYSIS";
+
+export interface CobrancaAsaas {
+  id: string;
+  status: StatusCobrancaAsaas;
+  invoiceUrl: string;
+  externalReference: string | null;
+}
+
+export const STATUS_PAGO: StatusCobrancaAsaas[] = ["RECEIVED", "CONFIRMED", "RECEIVED_IN_CASH"];
+
+export function criarCobrancaAsaas(dados: {
+  clienteId: string;
+  metodo: "pix" | "cartao";
+  valor: number;
+  vencimento: string; // YYYY-MM-DD
+  descricao: string;
+  referencia: string;
+  carteiraClinica: string;
+  valorClinica: number;
+  urlRetorno?: string;
+}) {
+  return asaas<CobrancaAsaas>("/payments", {
+    method: "POST",
+    body: JSON.stringify({
+      customer: dados.clienteId,
+      billingType: dados.metodo === "pix" ? "PIX" : "CREDIT_CARD",
+      value: dados.valor,
+      dueDate: dados.vencimento,
+      description: dados.descricao,
+      externalReference: dados.referencia,
+      split: [{ walletId: dados.carteiraClinica, fixedValue: dados.valorClinica }],
+      ...(dados.urlRetorno && {
+        callback: { successUrl: dados.urlRetorno, autoRedirect: true },
+      }),
+    }),
+  });
+}
+
+export function consultarCobrancaAsaas(id: string) {
+  return asaas<CobrancaAsaas>(`/payments/${encodeURIComponent(id)}`);
+}
+
+export function excluirCobrancaAsaas(id: string) {
+  return asaas<{ deleted: boolean }>(`/payments/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}

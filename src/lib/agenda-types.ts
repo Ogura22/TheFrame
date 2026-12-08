@@ -29,6 +29,16 @@ export function toISODate(d: Date) {
   return `${ano}-${mes}-${dia}`;
 }
 
+/**
+ * Filtro PostgREST (use em `.or(...)`, junto com `.neq("status", "cancelada")`)
+ * das reservas que ocupam o horário: confirmadas, pendentes sem prazo (ex.:
+ * reagendamento aguardando aprovação) e pendentes cujo prazo de pagamento
+ * ainda não venceu.
+ */
+export function filtroReservaAtiva() {
+  return `status.eq.confirmada,expira_em.is.null,expira_em.gt.${new Date().toISOString()}`;
+}
+
 /** Segunda-feira da semana que contém a data informada. */
 export function inicioDaSemana(d: Date) {
   const data = new Date(d);

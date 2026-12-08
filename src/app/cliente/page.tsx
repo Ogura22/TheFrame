@@ -32,6 +32,9 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 import { FieldBox } from "@/components/field-box";
 import { TimeRangeSlider } from "@/components/time-range-slider";
 import { ItemsCatalog, type CatalogItem } from "@/components/items-catalog";
@@ -43,18 +46,11 @@ import { createClient } from "@/lib/supabase/client";
 import { getPlanoAtivo } from "@/lib/plano-ativo";
 import { formatCurrency, formatDuracao, gerarSlots } from "@/lib/mock-data";
 import { toISODate } from "@/lib/agenda-types";
-import type { ItemDb, PlanoDb, SalaDb } from "@/lib/db-types";
+import { calcularReserva, horasEntre } from "@/lib/precos";
+import type { ItemDb, MetodoPagamento, PlanoDb, SalaDb } from "@/lib/db-types";
 
-const COMISSAO_PCT = 0.08;
-const TAXA_GATEWAY_PCT = 0.0299;
 const HORARIOS = gerarSlots("07:00", "24:00", 30);
 const PLACEHOLDER_IMG = "https://picsum.photos/seed/item-sem-foto/300/300";
-
-function horasEntre(a: string, b: string) {
-  const [h1, m1] = a.split(":").map(Number);
-  const [h2, m2] = b.split(":").map(Number);
-  return (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
-}
 
 function paraCatalogo(item: ItemDb): CatalogItem {
   return {
@@ -82,7 +78,9 @@ export default function ClientePage() {
   } = useReservation();
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [termosOpen, setTermosOpen] = useState(false);
-  const [confirmado, setConfirmado] = useState(false);
+  const [metodo, setMetodo] = useState<MetodoPagamento>("pix");
+  const [cpf, setCpf] = useState("");
+  const [temCpf, setTemCpf] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const { cart: itemsCart, setQty: setItemQty, clear: clearCart } = useCart();
@@ -107,19 +105,23 @@ export default function ClientePage() {
     supabase.auth.getUser().then(({ data }) => {
       if (!data.user) return;
       getPlanoAtivo(clinicaId, data.user.id).then(setPlanoAtivo);
+      supabase
+        .from("perfis")
+        .select("cpf")
+        .eq("id", data.user.id)
+        .single()
+        .then(({ data: perfil }) => setTemCpf(!!perfil?.cpf));
     });
   }, [clinicaId, salaId, setSalaId]);
 
   useEffect(() => {
     if (!salaId || !data) return;
     const supabase = createClient();
+    // RPC: o RLS só mostra as reservas do próprio cliente; a função devolve
+    // os horários ocupados por qualquer pessoa (sem dizer quem).
     supabase
-      .from("reservas")
-      .select("hora_inicio, hora_fim")
-      .eq("sala_id", salaId)
-      .eq("dia", toISODate(data))
-      .neq("status", "cancelada")
-      .then(({ data: ocupadas }) => {
+      .rpc("horarios_ocupados", { p_sala_id: salaId, p_dia: toISODate(data) })
+      .then(({ data: ocupadas }: { data: { hora_inicio: string; hora_fim: string }[] | null }) => {
         const slotsOcupados = new Set<string>();
         for (const r of ocupadas ?? []) {
           const inicioIdx = HORARIOS.indexOf(r.hora_inicio.slice(0, 5));
@@ -147,10 +149,6 @@ export default function ClientePage() {
   const sala = useMemo(() => salas.find((s) => s.id === salaId), [salas, salaId]);
 
   const horas = range ? horasEntre(range[0], range[1]) : 0;
-  const valorBase = horas * (sala?.valor_hora ?? 0);
-  const comissao = valorBase * COMISSAO_PCT;
-  const taxaGateway = valorBase * TAXA_GATEWAY_PCT;
-  const total = valorBase + comissao + taxaGateway;
 
   const itensSelecionados = useMemo(
     () =>
@@ -160,83 +158,47 @@ export default function ClientePage() {
         .filter((e) => e.item),
     [itemsCart, itens]
   );
-  const itensTotal = itensSelecionados.reduce(
-    (acc, { item, qty }) => acc + item.preco * qty,
-    0
-  );
-  const totalGeral = total + itensTotal;
+  const { valorBase, comissao, taxaGateway, total, itensTotal, totalGeral } =
+    calcularReserva(
+      horas,
+      sala?.valor_hora ?? 0,
+      itensSelecionados.map(({ item, qty }) => ({ preco: item.preco, quantidade: qty }))
+    );
 
+  // O servidor recalcula o valor, cria a reserva (segurando o horário) e a
+  // cobrança no Asaas; aqui só levamos o cliente para a página de pagamento.
   async function finalizarReserva() {
     if (!sala || !data || !range) return;
     setEnviando(true);
     setErro(null);
 
-    const supabase = createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      setErro("Sessão expirada. Faça login de novo.");
-      setEnviando(false);
-      return;
-    }
-
-    const { data: reserva, error: erroReserva } = await supabase
-      .from("reservas")
-      .insert({
-        clinica_id: clinicaId,
-        cliente_id: user.id,
-        sala_id: sala.id,
+    const resposta = await fetch("/api/pagamentos/reserva", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        salaId: sala.id,
         dia: toISODate(data),
-        hora_inicio: range[0],
-        hora_fim: range[1],
-        valor: valorBase,
-        status: "confirmada",
-        pago: true,
-      })
-      .select("id")
-      .single();
+        inicio: range[0],
+        fim: range[1],
+        metodo,
+        cpf: temCpf ? undefined : cpf,
+        itens: itensSelecionados.map(({ item, qty }) => ({ id: item.id, quantidade: qty })),
+      }),
+    }).catch(() => null);
+    const corpo = (await resposta?.json().catch(() => null)) as
+      | { url?: string; erro?: string }
+      | null;
 
-    if (erroReserva || !reserva) {
-      setErro("Não foi possível confirmar a reserva. Tente outro horário.");
+    if (!resposta?.ok || !corpo?.url) {
+      setErro(corpo?.erro ?? "Não foi possível iniciar o pagamento. Tente novamente.");
+      setTermosOpen(false);
       setEnviando(false);
       return;
     }
 
-    if (itensSelecionados.length > 0) {
-      await supabase.from("reserva_itens").insert(
-        itensSelecionados.map(({ item, qty }) => ({
-          reserva_id: reserva.id,
-          item_id: item.id,
-          quantidade: qty,
-          preco_unitario: item.preco,
-        }))
-      );
-    }
-
-    setEnviando(false);
-    setConfirmModalOpen(false);
-    setConfirmado(true);
     clearCart();
     resetReserva();
-  }
-
-  if (confirmado) {
-    return (
-      <div className="mx-auto flex max-w-md flex-col items-center px-4 py-24 text-center">
-        <Badge className="mb-4">Reserva confirmada</Badge>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          Tudo certo!
-        </h1>
-        <p className="mt-2 text-muted-foreground">
-          Você vai receber a confirmação pelo WhatsApp com horário, sala e
-          endereço completo.
-        </p>
-        <Button className="mt-8" onClick={() => setConfirmado(false)}>
-          Fazer nova reserva
-        </Button>
-      </div>
-    );
+    window.location.href = corpo.url;
   }
 
   if (salas.length === 0) {
@@ -455,12 +417,65 @@ export default function ClientePage() {
               />
             </div>
 
+            <Separator />
+
+            <div>
+              <p className="mb-2 font-medium">Forma de pagamento</p>
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    ["pix", "Pix", "Aprovação na hora"],
+                    ["cartao", "Cartão de crédito", "À vista"],
+                  ] as const
+                ).map(([valor, titulo, detalhe]) => (
+                  <button
+                    key={valor}
+                    type="button"
+                    onClick={() => setMetodo(valor)}
+                    className={cn(
+                      "rounded-md border px-3 py-2 text-left transition-colors",
+                      metodo === valor
+                        ? "border-primary bg-primary/5 ring-1 ring-primary"
+                        : "hover:bg-muted"
+                    )}
+                  >
+                    <p className="font-medium">{titulo}</p>
+                    <p className="text-xs text-muted-foreground">{detalhe}</p>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {!temCpf && (
+              <div className="space-y-1.5">
+                <Label htmlFor="cpf-pagamento">CPF do pagador</Label>
+                <Input
+                  id="cpf-pagamento"
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  value={cpf}
+                  onChange={(e) => setCpf(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">
+                  Necessário para emitir a cobrança. Fica salvo no seu perfil.
+                </p>
+              </div>
+            )}
+
+            <p className="text-xs text-muted-foreground">
+              O horário fica reservado por 30 minutos enquanto você conclui o
+              pagamento.
+            </p>
+
             {erro && <p className="text-sm text-destructive">{erro}</p>}
           </div>
 
           <DialogFooter>
-            <Button onClick={() => setTermosOpen(true)}>
-              Seguir com a confirmação
+            <Button
+              disabled={!temCpf && cpf.replace(/\D/g, "").length !== 11}
+              onClick={() => setTermosOpen(true)}
+            >
+              Seguir para o pagamento
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -470,7 +485,7 @@ export default function ClientePage() {
         open={termosOpen}
         onOpenChange={setTermosOpen}
         onConfirm={finalizarReserva}
-        confirmLabel={enviando ? "Confirmando..." : "Confirmar e pagar"}
+        confirmLabel={enviando ? "Gerando pagamento..." : "Aceitar e ir para o pagamento"}
       />
     </div>
   );

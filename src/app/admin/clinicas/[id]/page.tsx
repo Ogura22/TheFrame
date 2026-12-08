@@ -105,6 +105,7 @@ export default function EditarClinicaPage() {
         cidade: clinica.cidade,
         checkout: clinica.checkout,
         comissao_percentual: clinica.comissao_percentual,
+        asaas_wallet_id: clinica.asaas_wallet_id?.trim() || null,
         tipos_plano_habilitados: clinica.tipos_plano_habilitados,
       })
       .eq("id", clinica.id);
@@ -259,6 +260,24 @@ export default function EditarClinicaPage() {
               }}
               className="w-32"
             />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="wallet">Wallet ID do Asaas</Label>
+            <Input
+              id="wallet"
+              value={clinica.asaas_wallet_id ?? ""}
+              placeholder="ex.: 0b8a1c2d-..."
+              onChange={(e) => {
+                setSalvo(false);
+                setClinica({ ...clinica, asaas_wallet_id: e.target.value });
+              }}
+            />
+            <p className="text-xs text-muted-foreground">
+              Carteira da clínica no Asaas, que recebe o valor da sala e dos
+              itens de cada reserva. Sem ela, o cliente não consegue pagar
+              online.
+            </p>
           </div>
 
           <div className="space-y-1.5">

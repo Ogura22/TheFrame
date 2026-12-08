@@ -119,7 +119,12 @@ export default function ClinicaPage() {
         })[];
       };
 
-      const linhas = (data ?? []) as unknown as Linha[];
+      // Reservas que expiraram sem pagamento não ocupam mais o horário.
+      const agora = new Date();
+      const linhas = ((data ?? []) as unknown as Linha[]).filter(
+        (r) =>
+          !(r.status === "pendente" && !r.pago && r.expira_em && new Date(r.expira_em) < agora)
+      );
       setReservas(
         linhas.map((r) => ({
           ...r,

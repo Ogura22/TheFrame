@@ -9,6 +9,7 @@ export type CategoriaItemDb = "material" | "produto" | "conveniencia";
 export type TipoPlanoDb = "avulso" | "flex" | "fixo";
 export type StatusAssinaturaDb = "ativa" | "cancelada";
 export type TipoNotificacaoDb = "reserva" | "material" | "pagamento" | "reagendamento";
+export type MetodoPagamento = "pix" | "cartao";
 
 export interface ClinicaDb {
   id: string;
@@ -21,6 +22,7 @@ export interface ClinicaDb {
   checkout: CheckoutTipoDb;
   tipos_plano_habilitados: TipoPlanoDb[];
   comissao_percentual: number;
+  asaas_wallet_id: string | null;
   created_at: string;
 }
 
@@ -45,6 +47,7 @@ export interface PerfilDb {
   endereco_cobranca: string | null;
   celular: string | null;
   email: string | null;
+  asaas_customer_id: string | null;
   created_at: string;
 }
 
@@ -70,6 +73,11 @@ export interface ReservaDb {
   valor: number;
   status: StatusReservaDb;
   pago: boolean;
+  asaas_payment_id: string | null;
+  pagamento_url: string | null;
+  pagamento_metodo: MetodoPagamento | null;
+  valor_total: number | null;
+  expira_em: string | null;
   created_at: string;
 }
 

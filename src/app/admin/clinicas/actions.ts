@@ -60,11 +60,10 @@ export async function criarClinicaComLogin(
     email: input.adminEmail,
     password: input.adminSenha,
     email_confirm: true,
-    user_metadata: {
-      nome: input.adminNome,
-      tipo: "clinica_admin",
-      clinica_id: clinica.id,
-    },
+    user_metadata: { nome: input.adminNome },
+    // Papel e clínica vão no app_metadata: só a service role escreve nele.
+    // O user_metadata pode ser preenchido por qualquer um no cadastro público.
+    app_metadata: { tipo: "clinica_admin", clinica_id: clinica.id },
   });
 
   if (erroUsuario) {

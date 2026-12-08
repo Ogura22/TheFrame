@@ -42,6 +42,10 @@ export async function updateSession(request: NextRequest) {
   // navegador (client-side), depois que esta resposta já foi enviada.
   if (pathname === "/redefinir-senha") return supabaseResponse;
 
+  // Webhook do Asaas: chamado pelo servidor do Asaas, sem sessão. A rota
+  // valida o próprio token.
+  if (pathname === "/api/asaas/webhook") return supabaseResponse;
+
   // Importante: não rodar lógica entre createServerClient e getUser().
   const {
     data: { user },

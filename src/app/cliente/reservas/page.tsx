@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { CalendarIcon, Clock } from "lucide-react";
 import {
   Tabs,
@@ -47,13 +49,19 @@ const HORARIOS = gerarSlots("07:00", "24:00", 30);
 
 type ReservaView = ReservaDb & { sala_nome: string };
 
+/** Reserva criada no checkout que ainda espera o pagamento no Asaas. */
+function aguardandoPagamento(r: ReservaDb) {
+  return r.status === "pendente" && !r.pago && !!r.pagamento_url;
+}
+
 function horasEntre(a: string, b: string) {
   const [h1, m1] = a.split(":").map(Number);
   const [h2, m2] = b.split(":").map(Number);
   return (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
 }
 
-function StatusBadge({ status }: { status: StatusReservaDb }) {
+function StatusBadge({ status, aguardandoPgto }: { status: StatusReservaDb; aguardandoPgto?: boolean }) {
+  if (aguardandoPgto) return <Badge variant="secondary">Aguardando pagamento</Badge>;
   const map: Record<StatusReservaDb, { label: string; variant: "default" | "secondary" | "destructive" }> = {
     confirmada: { label: "Confirmada", variant: "default" },
     pendente: { label: "Aguardando aprovação", variant: "secondary" },
@@ -65,6 +73,7 @@ function StatusBadge({ status }: { status: StatusReservaDb }) {
 
 export default function MinhasReservasPage() {
   const { clinicaId } = useClinica();
+  const router = useRouter();
   const [lista, setLista] = useState<ReservaView[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [reagendando, setReagendando] = useState<ReservaView | null>(null);
@@ -93,7 +102,7 @@ export default function MinhasReservasPage() {
       .then(({ data }) => setPoliticaGeral(data?.horas_antecedencia_gratuita ?? null));
   }, [clinicaId]);
 
-  async function carregarReservas() {
+  async function carregarReservas(verificarPagamentos = true) {
     setCarregando(true);
     const supabase = createClient();
     const {
@@ -113,21 +122,49 @@ export default function MinhasReservasPage() {
     const linhas = (data ?? []) as unknown as (ReservaDb & {
       salas: { nome: string } | null;
     })[];
-    setLista(linhas.map((r) => ({ ...r, sala_nome: r.salas?.nome ?? "Sala" })));
+    const agora = new Date();
+    setLista(
+      linhas.map((r) => ({
+        ...r,
+        status:
+          r.status === "pendente" && !r.pago && r.expira_em && new Date(r.expira_em) < agora
+            ? "cancelada"
+            : r.status,
+        sala_nome: r.salas?.nome ?? "Sala",
+      }))
+    );
     setCarregando(false);
+
+    // O webhook do Asaas pode atrasar (e nunca chega no localhost): consulta
+    // o Asaas para as reservas ainda aguardando pagamento e recarrega se
+    // alguma mudou.
+    if (!verificarPagamentos) return;
+    const pendentes = linhas.filter(
+      (r) => aguardandoPagamento(r) && (!r.expira_em || new Date(r.expira_em) >= agora)
+    );
+    if (pendentes.length === 0) return;
+    const respostas = await Promise.all(
+      pendentes.map((r) =>
+        fetch(`/api/pagamentos/status?reserva=${r.id}`)
+          .then((res) => (res.ok ? (res.json() as Promise<{ status: string; pago: boolean }>) : null))
+          .catch(() => null)
+      )
+    );
+    if (respostas.some((s) => s && (s.pago || s.status !== "pendente"))) {
+      carregarReservas(false);
+    }
   }
 
   useEffect(() => {
     if (!reagendando || !novaData) return;
     const supabase = createClient();
     supabase
-      .from("reservas")
-      .select("hora_inicio, hora_fim")
-      .eq("sala_id", reagendando.sala_id)
-      .eq("dia", toISODate(novaData))
-      .neq("status", "cancelada")
-      .neq("id", reagendando.id)
-      .then(({ data: ocupadas }) => {
+      .rpc("horarios_ocupados", {
+        p_sala_id: reagendando.sala_id,
+        p_dia: toISODate(novaData),
+        p_ignorar_reserva: reagendando.id,
+      })
+      .then(({ data: ocupadas }: { data: { hora_inicio: string; hora_fim: string }[] | null }) => {
         const slots = new Set<string>();
         for (const r of ocupadas ?? []) {
           const inicioIdx = HORARIOS.indexOf(r.hora_inicio.slice(0, 5));
@@ -186,9 +223,12 @@ export default function MinhasReservasPage() {
 
   function selecionarEvento(id: string) {
     const r = lista.find((x) => x.id === id);
-    if (r && r.dia >= hojeISO && r.status !== "cancelada") {
-      abrirReagendamento(r);
+    if (!r || r.dia < hojeISO || r.status === "cancelada") return;
+    if (aguardandoPagamento(r)) {
+      router.push(`/cliente/pagamento?reserva=${r.id}`);
+      return;
     }
+    abrirReagendamento(r);
   }
 
   function abrirReagendamento(r: ReservaView) {
@@ -207,8 +247,8 @@ export default function MinhasReservasPage() {
         hora_inicio: novoRange[0],
         hora_fim: novoRange[1],
         valor: novoValorBase,
+        // Mantém o pago: o pagamento original continua valendo para o novo horário.
         status: "pendente",
-        pago: false,
       })
       .eq("id", reagendando.id);
     setReagendando(null);
@@ -239,11 +279,25 @@ export default function MinhasReservasPage() {
               {formatDuracao(horasEntre(r.hora_inicio.slice(0, 5), r.hora_fim.slice(0, 5)))})
             </p>
             <p className="text-xs text-muted-foreground">
-              {formatCurrency(r.valor)} · {r.pago ? "Pago" : "Pagamento pendente"}
+              {formatCurrency(r.valor_total ?? r.valor)} · {r.pago ? "Pago" : "Pagamento pendente"}
             </p>
-            <StatusBadge status={r.status} />
+            <StatusBadge status={r.status} aguardandoPgto={aguardandoPagamento(r)} />
           </div>
-          {podeAgir && r.status !== "cancelada" && (
+          {podeAgir && aguardandoPagamento(r) && (
+            <div className="flex shrink-0 flex-col gap-1.5">
+              <Button size="sm" render={<a href={r.pagamento_url!} />}>
+                Pagar agora
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                render={<Link href={`/cliente/pagamento?reserva=${r.id}`} />}
+              >
+                Já paguei
+              </Button>
+            </div>
+          )}
+          {podeAgir && r.status !== "cancelada" && !aguardandoPagamento(r) && (
             <div className="flex shrink-0 flex-col gap-1.5">
               <Button size="sm" variant="outline" onClick={() => abrirReagendamento(r)}>
                 Reagendar
