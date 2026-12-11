@@ -55,27 +55,27 @@ export async function POST(request: NextRequest) {
 
   const { data: perfil } = await admin
     .from("perfis")
-    .select("id, tipo, clinica_id, nome, email, celular, cpf, asaas_customer_id")
+    .select("id, tipo, espaco_id, nome, email, celular, cpf, asaas_customer_id")
     .eq("id", user.id)
     .single();
   if (!perfil || perfil.tipo !== "cliente") return erro("Apenas clientes podem reservar.", 403);
 
   const { data: sala } = await admin
     .from("salas")
-    .select("id, nome, clinica_id, valor_hora, clinicas(asaas_wallet_id)")
+    .select("id, nome, espaco_id, valor_hora, espacos(asaas_wallet_id)")
     .eq("id", pedido.salaId)
     .single();
-  if (!sala || sala.clinica_id !== perfil.clinica_id) return erro("Sala não encontrada.", 404);
+  if (!sala || sala.espaco_id !== perfil.espaco_id) return erro("Sala não encontrada.", 404);
 
-  const carteira = (sala.clinicas as unknown as { asaas_wallet_id: string | null } | null)
+  const carteira = (sala.espacos as unknown as { asaas_wallet_id: string | null } | null)
     ?.asaas_wallet_id;
   if (!carteira) {
-    return erro("Esta clínica ainda não configurou o recebimento de pagamentos online.");
+    return erro("Este espaço ainda não configurou o recebimento de pagamentos online.");
   }
 
   // Regra do plano: mínimo de horas por reserva.
   const horas = horasEntre(pedido.inicio, pedido.fim);
-  const horasMinimas = await horasMinimasDoCliente(admin, user.id, sala.clinica_id);
+  const horasMinimas = await horasMinimasDoCliente(admin, user.id, sala.espaco_id);
   if (horas < horasMinimas) return erro(`Seu plano exige no mínimo ${horasMinimas}h por reserva.`);
 
   // Itens: preço e estoque vêm do banco, nunca do navegador.
@@ -87,7 +87,7 @@ export async function POST(request: NextRequest) {
     ? await admin
         .from("itens")
         .select("id, nome, preco, estoque")
-        .eq("clinica_id", sala.clinica_id)
+        .eq("espaco_id", sala.espaco_id)
         .in("id", pedidoItens.map((i) => i.id))
     : { data: [] };
   const itens = pedidoItens.map((p) => ({ ...p, db: itensDb?.find((i) => i.id === p.id) }));
@@ -125,7 +125,7 @@ export async function POST(request: NextRequest) {
   const { data: reserva, error: erroReserva } = await admin
     .from("reservas")
     .insert({
-      clinica_id: sala.clinica_id,
+      espaco_id: sala.espaco_id,
       cliente_id: user.id,
       sala_id: sala.id,
       dia: pedido.dia,
@@ -163,8 +163,8 @@ export async function POST(request: NextRequest) {
         vencimento: hojeBrasil(),
         descricao: `Reserva ${sala.nome} — ${pedido.dia.split("-").reverse().join("/")} ${pedido.inicio}–${pedido.fim}`,
         referencia: reserva.id,
-        carteiraClinica: carteira,
-        valorClinica: valores.valorClinica,
+        carteiraEspaco: carteira,
+        valorEspaco: valores.valorEspaco,
       },
       request.nextUrl.origin
     );

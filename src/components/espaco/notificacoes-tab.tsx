@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { NotificacaoDb, TipoNotificacaoDb } from "@/lib/db-types";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 
 const iconePorTipo: Record<TipoNotificacaoDb, typeof CalendarClock> = {
@@ -40,7 +40,7 @@ function formatarQuando(iso: string) {
 }
 
 export function NotificacoesTab() {
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const [lista, setLista] = useState<NotificacaoDb[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [somenteNaoLidas, setSomenteNaoLidas] = useState(false);
@@ -50,13 +50,13 @@ export function NotificacoesTab() {
     supabase
       .from("notificacoes")
       .select("*")
-      .eq("clinica_id", clinicaId)
+      .eq("espaco_id", espacoId)
       .order("created_at", { ascending: false })
       .then(({ data }) => {
         setLista(data ?? []);
         setCarregando(false);
       });
-  }, [clinicaId]);
+  }, [espacoId]);
 
   const visiveis = somenteNaoLidas ? lista.filter((n) => !n.lida) : lista;
   const naoLidas = lista.filter((n) => !n.lida).length;
@@ -69,7 +69,7 @@ export function NotificacoesTab() {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <div>
           <CardTitle className="text-base">Notificações</CardTitle>
           <CardDescription>
@@ -111,7 +111,7 @@ export function NotificacoesTab() {
             >
               <span
                 className={cn(
-                  "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full",
+                  "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md",
                   n.lida ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary"
                 )}
               >

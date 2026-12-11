@@ -19,7 +19,7 @@ import {
   type ItemDb,
   type PlanoDb,
 } from "@/lib/db-types";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 import { formatCurrency } from "@/lib/mock-data";
 import { toISODate } from "@/lib/agenda-types";
@@ -31,7 +31,7 @@ function proximoMes() {
 }
 
 export function PlanosConteudo() {
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const [planos, setPlanos] = useState<PlanoDb[]>([]);
   const [itens, setItens] = useState<ItemDb[]>([]);
   const [assinaturaAtual, setAssinaturaAtual] = useState<AssinaturaDb | null>(null);
@@ -51,10 +51,10 @@ export function PlanosConteudo() {
         supabase
           .from("planos")
           .select("*")
-          .eq("clinica_id", clinicaId)
+          .eq("espaco_id", espacoId)
           .eq("ativo", true)
           .order("tipo"),
-        supabase.from("itens").select("*").eq("clinica_id", clinicaId),
+        supabase.from("itens").select("*").eq("espaco_id", espacoId),
         user
           ? supabase
               .from("assinaturas")
@@ -76,7 +76,7 @@ export function PlanosConteudo() {
     }
 
     carregar();
-  }, [clinicaId]);
+  }, [espacoId]);
 
   async function assinar(plano: PlanoDb) {
     setProcessando(true);
@@ -136,7 +136,7 @@ export function PlanosConteudo() {
           const info = tiposPlanoInfoDb[p.tipo];
           return (
             <Card key={p.id} className={cn(ativo && "ring-2 ring-primary ring-offset-0")}>
-              <CardHeader className="flex-row items-start justify-between space-y-0">
+              <CardHeader className="flex flex-row items-start justify-between space-y-0">
                 <div>
                   <div className="flex items-center gap-2">
                     <CardTitle className="text-base">{p.nome}</CardTitle>

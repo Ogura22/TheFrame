@@ -37,7 +37,7 @@ function data(iso: string) {
 }
 
 /**
- * Estornos devidos a clientes que cancelaram pelo app. A clínica devolve o
+ * Estornos devidos a clientes que cancelaram pelo app. O espaço devolve o
  * valor por fora (Pix, painel do Asaas) e marca aqui; o cliente passa a ver o
  * estorno como realizado em "Minhas reservas".
  */
@@ -80,7 +80,7 @@ export function EstornosCard({
 
   return (
     <Card>
-      <CardHeader className="flex-row items-start justify-between space-y-0">
+      <CardHeader className="flex flex-row items-start justify-between space-y-0">
         <div>
           <CardTitle className="text-base">Estornos</CardTitle>
           <CardDescription>
@@ -115,7 +115,7 @@ export function EstornosCard({
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Dr(a).</TableHead>
+                <TableHead>Cliente</TableHead>
                 <TableHead>Reserva</TableHead>
                 <TableHead>Cancelada em</TableHead>
                 <TableHead>Estorno</TableHead>

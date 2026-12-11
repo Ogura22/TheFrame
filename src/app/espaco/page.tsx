@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { List, Upload, FileText } from "lucide-react";
+import { Link2, List, Upload, FileText } from "lucide-react";
 import {
   Tabs,
   TabsContent,
@@ -14,12 +14,12 @@ import { MonthView } from "@/components/agenda/month-view";
 import { ViewSwitcher } from "@/components/agenda/view-switcher";
 import type { EventoAgenda, ModoVisaoAgenda } from "@/lib/agenda-types";
 import { StockManager } from "@/components/stock-manager";
-import { ClientesTab } from "@/components/clinica/clientes-tab";
-import { SalasTab } from "@/components/clinica/salas-tab";
-import { PoliticaTab } from "@/components/clinica/politica-tab";
-import { NotificacoesTab } from "@/components/clinica/notificacoes-tab";
-import { PlanosTab } from "@/components/clinica/planos-tab";
-import { EstornosCard } from "@/components/clinica/estornos-card";
+import { ClientesTab } from "@/components/espaco/clientes-tab";
+import { SalasTab } from "@/components/espaco/salas-tab";
+import { PoliticaTab } from "@/components/espaco/politica-tab";
+import { NotificacoesTab } from "@/components/espaco/notificacoes-tab";
+import { PlanosTab } from "@/components/espaco/planos-tab";
+import { EstornosCard } from "@/components/espaco/estornos-card";
 import { cn } from "@/lib/utils";
 import {
   Card,
@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/dialog";
 import { formatCurrency, termosContratoExemplo } from "@/lib/mock-data";
 import type { ItemDb, ReservaDb, ReservaItemDb, SalaDb } from "@/lib/db-types";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 
 type ReservaView = ReservaDb & {
@@ -89,8 +89,8 @@ function StatusBadge({ status }: { status: ReservaDb["status"] }) {
   return <Badge variant={s.variant}>{s.label}</Badge>;
 }
 
-export default function ClinicaPage() {
-  const { clinicaId, clinicaNome } = useClinica();
+export default function EspacoPage() {
+  const { espacoId, espacoNome } = useEspaco();
   const [reservas, setReservas] = useState<ReservaView[]>([]);
   const [salas, setSalas] = useState<SalaDb[]>([]);
   const [carregandoSalas, setCarregandoSalas] = useState(true);
@@ -99,6 +99,7 @@ export default function ClinicaPage() {
   const [visao, setVisao] = useState<"lista" | ModoVisaoAgenda>("dia");
   const [diaCalendario, setDiaCalendario] = useState(new Date());
   const [termosModeloOpen, setTermosModeloOpen] = useState(false);
+  const [linkCopiado, setLinkCopiado] = useState(false);
   const [arquivoTermos, setArquivoTermos] = useState<string | null>(null);
 
   useEffect(() => {
@@ -108,7 +109,7 @@ export default function ClinicaPage() {
       supabase
         .from("salas")
         .select("*")
-        .eq("clinica_id", clinicaId)
+        .eq("espaco_id", espacoId)
         .order("created_at")
         .then(({ data }) => {
           setSalas(data ?? []);
@@ -120,7 +121,7 @@ export default function ClinicaPage() {
         .select(
           "*, salas(nome), perfis:cliente_id(nome), reserva_itens(quantidade, preco_unitario, itens(nome))"
         )
-        .eq("clinica_id", clinicaId)
+        .eq("espaco_id", espacoId)
         .order("dia", { ascending: false });
 
       type Linha = ReservaDb & {
@@ -152,13 +153,13 @@ export default function ClinicaPage() {
     }
 
     carregar();
-  }, [clinicaId]);
+  }, [espacoId]);
 
   async function criarSala(dados: { nome: string; capacidade: number; valor_hora: number }) {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("salas")
-      .insert({ ...dados, clinica_id: clinicaId })
+      .insert({ ...dados, espaco_id: espacoId })
       .select("*")
       .single();
     if (!error && data) setSalas((l) => [...l, data]);
@@ -170,7 +171,7 @@ export default function ClinicaPage() {
     if (!error) setSalas((l) => l.filter((s) => s.id !== id));
   }
 
-  // A clínica recebe a sala e os itens pelo split; comissão e taxa são pagas
+  // O espaço recebe a sala e os itens pelo split; comissão e taxa são pagas
   // pelo cliente à parte e ficam com a plataforma.
   const contabilizadas = reservas.filter(contaNoFinanceiro);
   const recebido = contabilizadas.reduce((acc, r) => acc + r.valor + r.valorItens, 0);
@@ -183,16 +184,43 @@ export default function ClinicaPage() {
   const estornosPendentes = canceladasComEstorno
     .filter((r) => !r.estorno_realizado_em)
     .reduce((acc, r) => acc + (r.valor_estorno ?? 0), 0);
-  const netoClinica = recebido - estornosRealizados - estornosPendentes;
+  const netoEspaco = recebido - estornosRealizados - estornosPendentes;
   const pendentes = reservas.filter((r) => !r.pago && r.status !== "cancelada");
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{clinicaNome}</h1>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          {espacoNome}
+        </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Painel da administração da clínica
+          Painel da administração do espaço
         </p>
+      </div>
+
+      <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card px-4 py-3 text-sm">
+        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
+          <Link2 className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">Link de cadastro para seus clientes</p>
+          <p className="text-xs text-muted-foreground">
+            Quem se cadastrar por este link fica vinculado ao seu espaço e já
+            pode reservar suas salas.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={async () => {
+            const url = `${window.location.origin}/cadastro/cliente?espaco=${espacoId}`;
+            await navigator.clipboard?.writeText(url).catch(() => null);
+            setLinkCopiado(true);
+            setTimeout(() => setLinkCopiado(false), 2000);
+          }}
+        >
+          {linkCopiado ? "Link copiado" : "Copiar link"}
+        </Button>
       </div>
 
       <Tabs defaultValue="agenda" className="mt-8">
@@ -210,7 +238,7 @@ export default function ClinicaPage() {
 
         <TabsContent value="agenda" className="mt-4">
           <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <div>
                 <CardTitle className="text-base">
                   Reservas das salas
@@ -227,7 +255,7 @@ export default function ClinicaPage() {
                 <button
                   onClick={() => setVisao("lista")}
                   className={cn(
-                    "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+                    "flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
                     visao === "lista"
                       ? "bg-card text-foreground shadow-sm ring-1 ring-foreground/10"
                       : "border-transparent text-muted-foreground hover:text-foreground"
@@ -298,7 +326,7 @@ export default function ClinicaPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Dr(a).</TableHead>
+                      <TableHead>Cliente</TableHead>
                       <TableHead>Sala</TableHead>
                       <TableHead>Data</TableHead>
                       <TableHead>Horário</TableHead>
@@ -421,7 +449,7 @@ export default function ClinicaPage() {
               <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
                 {arquivoTermos
                   ? `Arquivo atual: ${arquivoTermos}`
-                  : "Nenhum contrato próprio enviado ainda — a clínica está usando o modelo de exemplo da plataforma."}
+                  : "Nenhum contrato próprio enviado ainda — o espaço está usando o modelo de exemplo da plataforma."}
               </div>
             </CardContent>
           </Card>
@@ -453,15 +481,15 @@ export default function ClinicaPage() {
             </Card>
             <Card>
               <CardHeader className="pb-2">
-                <CardDescription>Líquido da clínica</CardDescription>
-                <CardTitle className="text-2xl">{formatCurrency(netoClinica)}</CardTitle>
+                <CardDescription>Líquido do espaço</CardDescription>
+                <CardTitle className="text-2xl">{formatCurrency(netoEspaco)}</CardTitle>
                 <p className="text-xs text-muted-foreground">Recebido menos estornos</p>
               </CardHeader>
             </Card>
           </div>
           <p className="text-xs text-muted-foreground">
             A comissão da plataforma (8%) e a taxa de pagamento (2,99%) são pagas pelo
-            cliente à parte e não saem do valor da clínica.
+            cliente à parte e não saem do valor do espaço.
           </p>
 
           <EstornosCard
@@ -486,7 +514,7 @@ export default function ClinicaPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Dr(a).</TableHead>
+                    <TableHead>Cliente</TableHead>
                     <TableHead>Data</TableHead>
                     <TableHead>Valor</TableHead>
                     <TableHead>Status</TableHead>
@@ -546,7 +574,7 @@ export default function ClinicaPage() {
           <DialogHeader>
             <DialogTitle>Contrato de locação — modelo</DialogTitle>
             <DialogDescription>
-              Documento de exemplo da plataforma, usado enquanto a clínica não
+              Documento de exemplo da plataforma, usado enquanto o espaço não
               enviar um contrato próprio.
             </DialogDescription>
           </DialogHeader>

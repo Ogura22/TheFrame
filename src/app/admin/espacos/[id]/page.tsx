@@ -27,16 +27,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { tiposPlanoInfoDb, type ClinicaDb, type TipoPlanoDb } from "@/lib/db-types";
+import { tiposPlanoInfoDb, type EspacoDb, type TipoPlanoDb } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
 import { enviarRedefinicaoSenha } from "@/lib/reset-password";
 
 const TODOS_TIPOS: TipoPlanoDb[] = ["avulso", "flex", "fixo"];
 
-export default function EditarClinicaPage() {
+export default function EditarEspacoPage() {
   const router = useRouter();
   const params = useParams<{ id: string }>();
-  const [clinica, setClinica] = useState<ClinicaDb | null>(null);
+  const [espaco, setEspaco] = useState<EspacoDb | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [salvo, setSalvo] = useState(false);
@@ -50,20 +50,20 @@ export default function EditarClinicaPage() {
   useEffect(() => {
     const supabase = createClient();
     supabase
-      .from("clinicas")
+      .from("espacos")
       .select("*")
       .eq("id", params.id)
       .single()
       .then(({ data }) => {
-        setClinica(data);
+        setEspaco(data);
         setCarregando(false);
       });
 
     supabase
       .from("perfis")
       .select("email")
-      .eq("clinica_id", params.id)
-      .eq("tipo", "clinica_admin")
+      .eq("espaco_id", params.id)
+      .eq("tipo", "anfitriao")
       .limit(1)
       .maybeSingle()
       .then(({ data }) => setEmailAdmin(data?.email ?? null));
@@ -78,11 +78,11 @@ export default function EditarClinicaPage() {
   }
 
   function toggleTipo(tipo: TipoPlanoDb) {
-    if (!clinica) return;
+    if (!espaco) return;
     setSalvo(false);
-    const atual = clinica.tipos_plano_habilitados;
-    setClinica({
-      ...clinica,
+    const atual = espaco.tipos_plano_habilitados;
+    setEspaco({
+      ...espaco,
       tipos_plano_habilitados: atual.includes(tipo)
         ? atual.filter((t) => t !== tipo)
         : [...atual, tipo],
@@ -90,25 +90,25 @@ export default function EditarClinicaPage() {
   }
 
   async function salvar() {
-    if (!clinica) return;
+    if (!espaco) return;
     setSalvando(true);
     setErro(null);
     const supabase = createClient();
     const { error } = await supabase
-      .from("clinicas")
+      .from("espacos")
       .update({
-        nome: clinica.nome,
-        cnpj: clinica.cnpj,
-        telefone: clinica.telefone,
-        email: clinica.email,
-        endereco: clinica.endereco,
-        cidade: clinica.cidade,
-        checkout: clinica.checkout,
-        comissao_percentual: clinica.comissao_percentual,
-        asaas_wallet_id: clinica.asaas_wallet_id?.trim() || null,
-        tipos_plano_habilitados: clinica.tipos_plano_habilitados,
+        nome: espaco.nome,
+        documento: espaco.documento,
+        telefone: espaco.telefone,
+        email: espaco.email,
+        endereco: espaco.endereco,
+        cidade: espaco.cidade,
+        checkout: espaco.checkout,
+        comissao_percentual: espaco.comissao_percentual,
+        asaas_wallet_id: espaco.asaas_wallet_id?.trim() || null,
+        tipos_plano_habilitados: espaco.tipos_plano_habilitados,
       })
-      .eq("id", clinica.id);
+      .eq("id", espaco.id);
     setSalvando(false);
     if (error) {
       setErro("Não foi possível salvar. Tente novamente.");
@@ -118,10 +118,10 @@ export default function EditarClinicaPage() {
   }
 
   async function excluir() {
-    if (!clinica) return;
+    if (!espaco) return;
     setExcluindo(true);
     const supabase = createClient();
-    const { error } = await supabase.from("clinicas").delete().eq("id", clinica.id);
+    const { error } = await supabase.from("espacos").delete().eq("id", espaco.id);
     setExcluindo(false);
     if (error) {
       setErro("Não foi possível excluir. Tente novamente.");
@@ -131,7 +131,7 @@ export default function EditarClinicaPage() {
     router.push("/admin");
   }
 
-  if (carregando || !clinica) {
+  if (carregando || !espaco) {
     return (
       <div className="mx-auto max-w-lg px-4 py-16 text-center text-sm text-muted-foreground">
         Carregando...
@@ -141,34 +141,34 @@ export default function EditarClinicaPage() {
 
   return (
     <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Editar clínica</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{clinica.nome}</p>
+      <h1 className="text-2xl font-semibold tracking-tight">Editar espaço</h1>
+      <p className="mt-1 text-sm text-muted-foreground">{espaco.nome}</p>
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle className="text-base">Dados da clínica</CardTitle>
+          <CardTitle className="text-base">Dados do espaço</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="nome">Nome</Label>
             <Input
               id="nome"
-              value={clinica.nome}
+              value={espaco.nome}
               onChange={(e) => {
                 setSalvo(false);
-                setClinica({ ...clinica, nome: e.target.value });
+                setEspaco({ ...espaco, nome: e.target.value });
               }}
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="cnpj">CNPJ</Label>
+              <Label htmlFor="documento">CNPJ ou CPF</Label>
               <Input
-                id="cnpj"
-                value={clinica.cnpj}
+                id="documento"
+                value={espaco.documento}
                 onChange={(e) => {
                   setSalvo(false);
-                  setClinica({ ...clinica, cnpj: e.target.value });
+                  setEspaco({ ...espaco, documento: e.target.value });
                 }}
               />
             </div>
@@ -176,10 +176,10 @@ export default function EditarClinicaPage() {
               <Label htmlFor="cidade">Cidade</Label>
               <Input
                 id="cidade"
-                value={clinica.cidade ?? ""}
+                value={espaco.cidade ?? ""}
                 onChange={(e) => {
                   setSalvo(false);
-                  setClinica({ ...clinica, cidade: e.target.value });
+                  setEspaco({ ...espaco, cidade: e.target.value });
                 }}
               />
             </div>
@@ -189,10 +189,10 @@ export default function EditarClinicaPage() {
               <Label htmlFor="telefone">Telefone</Label>
               <Input
                 id="telefone"
-                value={clinica.telefone ?? ""}
+                value={espaco.telefone ?? ""}
                 onChange={(e) => {
                   setSalvo(false);
-                  setClinica({ ...clinica, telefone: e.target.value });
+                  setEspaco({ ...espaco, telefone: e.target.value });
                 }}
               />
             </div>
@@ -200,10 +200,10 @@ export default function EditarClinicaPage() {
               <Label htmlFor="email">E-mail</Label>
               <Input
                 id="email"
-                value={clinica.email ?? ""}
+                value={espaco.email ?? ""}
                 onChange={(e) => {
                   setSalvo(false);
-                  setClinica({ ...clinica, email: e.target.value });
+                  setEspaco({ ...espaco, email: e.target.value });
                 }}
               />
             </div>
@@ -212,10 +212,10 @@ export default function EditarClinicaPage() {
             <Label htmlFor="endereco">Endereço</Label>
             <Input
               id="endereco"
-              value={clinica.endereco ?? ""}
+              value={espaco.endereco ?? ""}
               onChange={(e) => {
                 setSalvo(false);
-                setClinica({ ...clinica, endereco: e.target.value });
+                setEspaco({ ...espaco, endereco: e.target.value });
               }}
             />
           </div>
@@ -223,16 +223,16 @@ export default function EditarClinicaPage() {
           <div className="space-y-1.5">
             <Label>Checkout</Label>
             <Select
-              value={clinica.checkout}
+              value={espaco.checkout}
               onValueChange={(v) => {
                 if (!v) return;
                 setSalvo(false);
-                setClinica({ ...clinica, checkout: v as ClinicaDb["checkout"] });
+                setEspaco({ ...espaco, checkout: v as EspacoDb["checkout"] });
               }}
             >
               <SelectTrigger className="w-full">
                 <SelectValue>
-                  {(v: ClinicaDb["checkout"]) =>
+                  {(v: EspacoDb["checkout"]) =>
                     v === "automatico" ? "Automático" : "Com confirmação"
                   }
                 </SelectValue>
@@ -250,11 +250,11 @@ export default function EditarClinicaPage() {
               id="comissao"
               type="number"
               step="0.1"
-              value={clinica.comissao_percentual}
+              value={espaco.comissao_percentual}
               onChange={(e) => {
                 setSalvo(false);
-                setClinica({
-                  ...clinica,
+                setEspaco({
+                  ...espaco,
                   comissao_percentual: Number(e.target.value) || 0,
                 });
               }}
@@ -266,15 +266,15 @@ export default function EditarClinicaPage() {
             <Label htmlFor="wallet">Wallet ID do Asaas</Label>
             <Input
               id="wallet"
-              value={clinica.asaas_wallet_id ?? ""}
+              value={espaco.asaas_wallet_id ?? ""}
               placeholder="ex.: 0b8a1c2d-..."
               onChange={(e) => {
                 setSalvo(false);
-                setClinica({ ...clinica, asaas_wallet_id: e.target.value });
+                setEspaco({ ...espaco, asaas_wallet_id: e.target.value });
               }}
             />
             <p className="text-xs text-muted-foreground">
-              Carteira da clínica no Asaas, que recebe o valor da sala e dos
+              Carteira do espaço no Asaas, que recebe o valor da sala e dos
               itens de cada reserva. Sem ela, o cliente não consegue pagar
               online.
             </p>
@@ -287,7 +287,7 @@ export default function EditarClinicaPage() {
                 <label key={tipo} className="flex items-center gap-2 text-sm">
                   <input
                     type="checkbox"
-                    checked={clinica.tipos_plano_habilitados.includes(tipo)}
+                    checked={espaco.tipos_plano_habilitados.includes(tipo)}
                     onChange={() => toggleTipo(tipo)}
                   />
                   {tiposPlanoInfoDb[tipo].label}
@@ -311,11 +311,11 @@ export default function EditarClinicaPage() {
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle className="text-base">Acesso da clínica</CardTitle>
+          <CardTitle className="text-base">Acesso do espaço</CardTitle>
           <CardDescription>
             {emailAdmin
               ? `Login de administração: ${emailAdmin}`
-              : "Nenhum login de administração vinculado a esta clínica."}
+              : "Nenhum login de administração vinculado a este espaço."}
           </CardDescription>
         </CardHeader>
         {emailAdmin && (
@@ -326,7 +326,7 @@ export default function EditarClinicaPage() {
                 onClick={resetarSenhaAdmin}
                 disabled={enviandoReset}
               >
-                {enviandoReset ? "Enviando..." : "Redefinir senha do admin da clínica"}
+                {enviandoReset ? "Enviando..." : "Redefinir senha do admin do espaço"}
               </Button>
               {resetEnviado && (
                 <span className="text-sm text-muted-foreground">
@@ -340,15 +340,15 @@ export default function EditarClinicaPage() {
 
       <Card className="mt-6 border-destructive/30">
         <CardHeader>
-          <CardTitle className="text-base text-destructive">Excluir clínica</CardTitle>
+          <CardTitle className="text-base text-destructive">Excluir espaço</CardTitle>
           <CardDescription>
-            Apaga a clínica e todos os dados ligados a ela (salas, itens,
+            Apaga o espaço e todos os dados ligados a ela (salas, itens,
             reservas, planos). Não dá pra desfazer.
           </CardDescription>
         </CardHeader>
         <CardContent>
           <Button variant="destructive" onClick={() => setExcluirOpen(true)}>
-            Excluir clínica
+            Excluir espaço
           </Button>
         </CardContent>
       </Card>
@@ -356,9 +356,9 @@ export default function EditarClinicaPage() {
       <Dialog open={excluirOpen} onOpenChange={setExcluirOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Excluir {clinica.nome}?</DialogTitle>
+            <DialogTitle>Excluir {espaco.nome}?</DialogTitle>
             <DialogDescription>
-              Essa ação remove permanentemente a clínica e todos os dados
+              Essa ação remove permanentemente o espaço e todos os dados
               ligados a ela. Não dá pra desfazer.
             </DialogDescription>
           </DialogHeader>

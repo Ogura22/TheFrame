@@ -12,17 +12,17 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import type { PoliticaCancelamentoDb } from "@/lib/db-types";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 
-const PADRAO: Omit<PoliticaCancelamentoDb, "clinica_id"> = {
+const PADRAO: Omit<PoliticaCancelamentoDb, "espaco_id"> = {
   horas_antecedencia_gratuita: 48,
   percentual_cobrado_fora_prazo: 100,
   reagendamento_requer_aprovacao: true,
 };
 
 export function PoliticaTab() {
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const [politica, setPolitica] = useState(PADRAO);
   const [carregando, setCarregando] = useState(true);
   const [salvo, setSalvo] = useState(false);
@@ -32,19 +32,19 @@ export function PoliticaTab() {
     supabase
       .from("politicas_cancelamento")
       .select("*")
-      .eq("clinica_id", clinicaId)
+      .eq("espaco_id", espacoId)
       .maybeSingle()
       .then(({ data }) => {
         if (data) setPolitica(data);
         setCarregando(false);
       });
-  }, [clinicaId]);
+  }, [espacoId]);
 
   async function salvar() {
     const supabase = createClient();
     await supabase
       .from("politicas_cancelamento")
-      .upsert({ ...politica, clinica_id: clinicaId });
+      .upsert({ ...politica, espaco_id: espacoId });
     setSalvo(true);
   }
 
@@ -124,7 +124,7 @@ export function PoliticaTab() {
               });
             }}
           />
-          Reagendamento precisa de aprovação manual da clínica
+          Reagendamento precisa de aprovação manual do espaço
         </label>
 
         <div className="flex items-center gap-3">

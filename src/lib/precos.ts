@@ -32,9 +32,9 @@ export function calcularReserva(
     itens.reduce((acc, i) => acc + i.preco * i.quantidade, 0)
   );
   const totalGeral = centavos(total + itensTotal);
-  // O que vai para a carteira da clínica no split: a sala e os itens.
+  // O que vai para a carteira do espaço no split: a sala e os itens.
   // Comissão + taxa ficam com a plataforma (e pagam a tarifa do Asaas).
-  const valorClinica = centavos(valorBase + itensTotal);
+  const valorEspaco = centavos(valorBase + itensTotal);
 
-  return { valorBase, comissao, taxaGateway, total, itensTotal, totalGeral, valorClinica };
+  return { valorBase, comissao, taxaGateway, total, itensTotal, totalGeral, valorEspaco };
 }

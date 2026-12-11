@@ -20,14 +20,14 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { formatCurrency } from "@/lib/mock-data";
 import type { PerfilDb, ReservaDb } from "@/lib/db-types";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 import { enviarRedefinicaoSenha } from "@/lib/reset-password";
 
 type ReservaComSala = ReservaDb & { salas: { nome: string } | null };
 
 export function ClientesTab() {
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const [clientes, setClientes] = useState<PerfilDb[]>([]);
   const [reservasPorCliente, setReservasPorCliente] = useState<
     Record<string, ReservaComSala[]>
@@ -50,7 +50,7 @@ export function ClientesTab() {
     supabase
       .from("reservas")
       .select("*, salas(nome), perfis:cliente_id(*)")
-      .eq("clinica_id", clinicaId)
+      .eq("espaco_id", espacoId)
       .then(({ data }) => {
         if (!data) {
           setCarregando(false);
@@ -70,14 +70,14 @@ export function ClientesTab() {
         setReservasPorCliente(mapaReservas);
         setCarregando(false);
       });
-  }, [clinicaId]);
+  }, [espacoId]);
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-base">Clientes</CardTitle>
         <CardDescription>
-          Locatários que já reservaram salas nesta clínica. Clique para ver
+          Locatários que já reservaram salas neste espaço. Clique para ver
           histórico.
         </CardDescription>
       </CardHeader>

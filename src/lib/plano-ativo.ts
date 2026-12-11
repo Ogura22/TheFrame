@@ -2,12 +2,12 @@ import { createClient } from "@/lib/supabase/client";
 import type { PlanoDb } from "@/lib/db-types";
 
 /**
- * Plano que rege a próxima reserva/remarcação do cliente nesta clínica:
- * o plano da assinatura ativa dele, ou o "Avulso" da clínica se não tiver
+ * Plano que rege a próxima reserva/remarcação do cliente neste espaço:
+ * o plano da assinatura ativa dele, ou o "Avulso" do espaço se não tiver
  * assinatura nenhuma.
  */
 export async function getPlanoAtivo(
-  clinicaId: string,
+  espacoId: string,
   clienteId: string
 ): Promise<PlanoDb | null> {
   const supabase = createClient();
@@ -26,7 +26,7 @@ export async function getPlanoAtivo(
   const { data: avulso } = await supabase
     .from("planos")
     .select("*")
-    .eq("clinica_id", clinicaId)
+    .eq("espaco_id", espacoId)
     .eq("tipo", "avulso")
     .maybeSingle();
 

@@ -129,11 +129,11 @@ export function SalasTab({
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <div>
           <CardTitle className="text-base">Salas</CardTitle>
           <CardDescription>
-            Espaços disponíveis para locação nesta clínica.
+            Espaços disponíveis para locação neste espaço.
           </CardDescription>
         </div>
         <Button size="sm" onClick={() => setNovaOpen(true)}>
