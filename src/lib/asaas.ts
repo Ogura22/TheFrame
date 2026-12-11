@@ -110,8 +110,8 @@ export function criarCobrancaAsaas(dados: {
   vencimento: string; // YYYY-MM-DD
   descricao: string;
   referencia: string;
-  carteiraClinica: string;
-  valorClinica: number;
+  carteiraEspaco: string;
+  valorEspaco: number;
   urlRetorno?: string;
 }) {
   return asaas<CobrancaAsaas>("/payments", {
@@ -123,7 +123,7 @@ export function criarCobrancaAsaas(dados: {
       dueDate: dados.vencimento,
       description: dados.descricao,
       externalReference: dados.referencia,
-      split: [{ walletId: dados.carteiraClinica, fixedValue: dados.valorClinica }],
+      split: [{ walletId: dados.carteiraEspaco, fixedValue: dados.valorEspaco }],
       ...(dados.urlRetorno && {
         callback: { successUrl: dados.urlRetorno, autoRedirect: true },
       }),

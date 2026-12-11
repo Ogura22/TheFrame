@@ -7,7 +7,7 @@ import { Separator } from "@/components/ui/separator";
 import { ItemsCatalog, type CatalogItem } from "@/components/items-catalog";
 import { useCart } from "@/lib/cart-context";
 import { useReservation } from "@/lib/reservation-context";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 import { formatCurrency } from "@/lib/mock-data";
 import type { ItemDb } from "@/lib/db-types";
@@ -27,7 +27,7 @@ function paraCatalogo(item: ItemDb): CatalogItem {
 
 export default function ItensPage() {
   const router = useRouter();
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const { cart, setQty } = useCart();
   const { temReservaEmAndamento, solicitarCheckout } = useReservation();
   const [itens, setItens] = useState<ItemDb[]>([]);
@@ -39,10 +39,10 @@ export default function ItensPage() {
     supabase
       .from("itens")
       .select("*")
-      .eq("clinica_id", clinicaId)
+      .eq("espaco_id", espacoId)
       .order("created_at")
       .then(({ data }) => setItens(data ?? []));
-  }, [clinicaId]);
+  }, [espacoId]);
 
   const linhasCarrinho = useMemo(
     () =>
@@ -82,7 +82,7 @@ export default function ItensPage() {
       .join(", ");
 
     await supabase.from("notificacoes").insert({
-      clinica_id: clinicaId,
+      espaco_id: espacoId,
       tipo: "material",
       titulo: "Solicitação de itens",
       descricao: `${perfil?.nome ?? "Cliente"} solicitou: ${resumo} (${formatCurrency(total)}).`,
@@ -99,7 +99,7 @@ export default function ItensPage() {
           Pedido enviado!
         </h1>
         <p className="mt-2 text-muted-foreground">
-          A clínica foi notificada e vai preparar os itens para sua próxima
+          O espaço foi notificada e vai preparar os itens para sua próxima
           reserva.
         </p>
         <Button
@@ -116,12 +116,12 @@ export default function ItensPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 pt-6 pb-28">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        Adicionar Itens
+    <div className="mx-auto max-w-6xl px-4 pt-8 pb-28 sm:px-6">
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+        Adicionar itens
       </h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Materiais, produtos e conveniência disponíveis na clínica. O que você
+        Materiais, produtos e conveniência disponíveis no espaço. O que você
         adicionar aqui também aparece no checkout da sua reserva.
       </p>
 
@@ -152,7 +152,7 @@ export default function ItensPage() {
 
       {linhasCarrinho.length > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 shadow-[0_-4px_16px_-8px_rgb(0_0_0_/_0.15)] backdrop-blur">
-          <div className="mx-auto flex max-w-xl items-center gap-3 px-4 py-3">
+          <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
             <div className="flex-1">
               <p className="text-xs text-muted-foreground">
                 {linhasCarrinho.length} item(s)

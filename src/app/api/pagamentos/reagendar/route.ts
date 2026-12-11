@@ -19,8 +19,8 @@ import {
 } from "@/lib/pagamentos";
 
 // Reagendamento de uma reserva já paga. Vale na hora:
-// - mesma duração ou menor: troca o horário e avisa a clínica (sem estorno
-//   automático; o cliente combina com a clínica);
+// - mesma duração ou menor: troca o horário e avisa o espaço (sem estorno
+//   automático; o cliente combina com o espaço);
 // - duração maior: cria uma reserva nova que segura o horário por 30 min e
 //   cobra só a diferença. A troca acontece quando o pagamento é confirmado
 //   (confirmarPagamento); se não pagar, a original continua valendo.
@@ -72,7 +72,7 @@ async function reagendar(request: NextRequest) {
   const { data: original } = await admin
     .from("reservas")
     .select(
-      "id, clinica_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, salas(nome, clinicas(asaas_wallet_id))"
+      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, salas(nome, espacos(asaas_wallet_id))"
     )
     .eq("id", pedido.reservaId)
     .maybeSingle();
@@ -89,7 +89,7 @@ async function reagendar(request: NextRequest) {
 
   const horasAtuais = horasEntre(inicioAtual, fimAtual);
   const horasNovas = horasEntre(pedido.inicio, pedido.fim);
-  const horasMinimas = await horasMinimasDoCliente(admin, user.id, original.clinica_id);
+  const horasMinimas = await horasMinimasDoCliente(admin, user.id, original.espaco_id);
   if (horasNovas < horasMinimas) {
     return erro(`Seu plano exige no mínimo ${horasMinimas}h por reserva.`);
   }
@@ -128,7 +128,7 @@ async function reagendar(request: NextRequest) {
   const novoValorSala = centavos(valorHora * horasNovas);
   const sala = original.salas as unknown as {
     nome: string;
-    clinicas: { asaas_wallet_id: string | null } | null;
+    espacos: { asaas_wallet_id: string | null } | null;
   } | null;
   const de = formatarQuando(original.dia, inicioAtual, fimAtual);
   const para = formatarQuando(pedido.dia, pedido.inicio, pedido.fim);
@@ -152,7 +152,7 @@ async function reagendar(request: NextRequest) {
 
     const diferenca = centavos(original.valor - novoValorSala);
     await admin.from("notificacoes").insert({
-      clinica_id: original.clinica_id,
+      espaco_id: original.espaco_id,
       tipo: "reagendamento",
       titulo: "Reserva reagendada",
       descricao:
@@ -165,9 +165,9 @@ async function reagendar(request: NextRequest) {
   }
 
   // ---------- Duração maior: cobra a diferença ----------
-  const carteira = sala?.clinicas?.asaas_wallet_id;
+  const carteira = sala?.espacos?.asaas_wallet_id;
   if (!carteira) {
-    return erro("Esta clínica ainda não configurou o recebimento de pagamentos online.");
+    return erro("Este espaço ainda não configurou o recebimento de pagamentos online.");
   }
   if (!pedido.metodo || !["pix", "cartao"].includes(pedido.metodo)) {
     return erro("Escolha a forma de pagamento da diferença.");
@@ -186,13 +186,13 @@ async function reagendar(request: NextRequest) {
     await admin.from("perfis").update({ cpf }).eq("id", perfil.id);
   }
 
-  // Comissão e taxa só sobre as horas a mais; a clínica recebe a sala extra.
+  // Comissão e taxa só sobre as horas a mais; o espaço recebe a sala extra.
   const diferenca = calcularReserva(horasNovas - horasAtuais, valorHora);
 
   const { data: nova, error: erroNova } = await admin
     .from("reservas")
     .insert({
-      clinica_id: original.clinica_id,
+      espaco_id: original.espaco_id,
       cliente_id: user.id,
       sala_id: original.sala_id,
       dia: pedido.dia,
@@ -225,8 +225,8 @@ async function reagendar(request: NextRequest) {
         vencimento: hojeBrasil(),
         descricao: `Diferença do reagendamento ${sala?.nome ?? "da sala"} — ${de} para ${para}`,
         referencia: nova.id,
-        carteiraClinica: carteira,
-        valorClinica: diferenca.valorClinica,
+        carteiraEspaco: carteira,
+        valorEspaco: diferenca.valorEspaco,
       },
       request.nextUrl.origin
     );

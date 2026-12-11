@@ -12,16 +12,16 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { criarClinicaComLogin } from "@/app/admin/clinicas/actions";
+import { criarEspacoComLogin } from "@/app/admin/espacos/actions";
 
 function senhaTemporaria() {
   return Math.random().toString(36).slice(-10) + "Aa1!";
 }
 
-export default function NovaClinicaPage() {
+export default function NovaEspacoPage() {
   const router = useRouter();
-  const [clinicaNome, setClinicaNome] = useState("");
-  const [cnpj, setCnpj] = useState("");
+  const [espacoNome, setEspacoNome] = useState("");
+  const [documento, setDocumento] = useState("");
   const [cidade, setCidade] = useState("");
   const [adminNome, setAdminNome] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
@@ -35,9 +35,9 @@ export default function NovaClinicaPage() {
     setErro(null);
     setCarregando(true);
 
-    const resultado = await criarClinicaComLogin({
-      clinicaNome,
-      cnpj,
+    const resultado = await criarEspacoComLogin({
+      espacoNome,
+      documento,
       cidade,
       adminNome,
       adminEmail,
@@ -47,7 +47,7 @@ export default function NovaClinicaPage() {
     setCarregando(false);
 
     if (!resultado.ok) {
-      setErro(resultado.erro ?? "Não foi possível criar a clínica.");
+      setErro(resultado.erro ?? "Não foi possível criar o espaço.");
       return;
     }
 
@@ -58,7 +58,7 @@ export default function NovaClinicaPage() {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center">
         <h1 className="text-2xl font-semibold tracking-tight">
-          Clínica criada!
+          Espaço criada!
         </h1>
         <div className="mt-4 space-y-1 rounded-md border bg-muted/30 p-4 text-left text-sm">
           <p>
@@ -71,15 +71,15 @@ export default function NovaClinicaPage() {
           </p>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">
-          Copie e envie essa senha com segurança para a clínica — ela não vai
+          Copie e envie essa senha com segurança para o espaço — ela não vai
           aparecer de novo depois que você sair desta tela.
         </p>
         <div className="mt-6 flex justify-center gap-2">
           <Button variant="outline" onClick={() => router.push("/admin")}>
-            Voltar para clínicas
+            Voltar para espaços
           </Button>
           <Button onClick={() => router.refresh()}>
-            Cadastrar outra clínica
+            Cadastrar outro espaço
           </Button>
         </div>
       </div>
@@ -88,35 +88,35 @@ export default function NovaClinicaPage() {
 
   return (
     <div className="mx-auto max-w-lg px-4 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Nova clínica</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">Novo espaço</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Cria a clínica e o login de administração dela.
+        Cria o espaço e o login de administração dela.
       </p>
 
       <form onSubmit={handleSubmit} className="mt-6 space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Dados da clínica</CardTitle>
+            <CardTitle className="text-base">Dados do espaço</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="clinica-nome">Nome</Label>
+              <Label htmlFor="espaco-nome">Nome</Label>
               <Input
-                id="clinica-nome"
+                id="espaco-nome"
                 required
-                value={clinicaNome}
-                onChange={(e) => setClinicaNome(e.target.value)}
+                value={espacoNome}
+                onChange={(e) => setEspacoNome(e.target.value)}
                 placeholder="The Frame Coworking — Jardins"
               />
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="cnpj">CNPJ</Label>
+                <Label htmlFor="documento">CNPJ ou CPF</Label>
                 <Input
-                  id="cnpj"
+                  id="documento"
                   required
-                  value={cnpj}
-                  onChange={(e) => setCnpj(e.target.value)}
+                  value={documento}
+                  onChange={(e) => setDocumento(e.target.value)}
                   placeholder="00.000.000/0001-00"
                 />
               </div>
@@ -138,7 +138,7 @@ export default function NovaClinicaPage() {
           <CardHeader>
             <CardTitle className="text-base">Login de administração</CardTitle>
             <CardDescription>
-              A clínica usa esse e-mail/senha para entrar no painel dela.
+              O espaço usa esse e-mail/senha para entrar no painel dela.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -149,7 +149,7 @@ export default function NovaClinicaPage() {
                 required
                 value={adminNome}
                 onChange={(e) => setAdminNome(e.target.value)}
-                placeholder="Dra. Karen..."
+                placeholder="Maria Silva"
               />
             </div>
             <div className="space-y-1.5">
@@ -181,7 +181,7 @@ export default function NovaClinicaPage() {
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
-                Compartilhe essa senha com a clínica fora do sistema (ex:
+                Compartilhe essa senha com o espaço fora do sistema (ex:
                 WhatsApp) — ela deve trocar no primeiro acesso.
               </p>
             </div>
@@ -191,7 +191,7 @@ export default function NovaClinicaPage() {
         {erro && <p className="text-sm text-destructive">{erro}</p>}
 
         <Button type="submit" className="w-full" disabled={carregando}>
-          {carregando ? "Criando..." : "Criar clínica e login"}
+          {carregando ? "Criando..." : "Criar espaço e login"}
         </Button>
       </form>
     </div>

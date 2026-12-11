@@ -22,14 +22,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { categoriasItemDb, type CategoriaItemDb, type ItemDb } from "@/lib/db-types";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 
 const PLACEHOLDER_IMG = "https://picsum.photos/seed/novo-item/300/300";
 
-async function enviarFoto(file: File, clinicaId: string, itemId: string) {
+async function enviarFoto(file: File, espacoId: string, itemId: string) {
   const supabase = createClient();
-  const caminho = `${clinicaId}/${itemId}-${Date.now()}.${file.name.split(".").pop()}`;
+  const caminho = `${espacoId}/${itemId}-${Date.now()}.${file.name.split(".").pop()}`;
   const { error } = await supabase.storage.from("itens").upload(caminho, file, {
     upsert: true,
   });
@@ -40,12 +40,12 @@ async function enviarFoto(file: File, clinicaId: string, itemId: string) {
 
 function ItemRow({
   item,
-  clinicaId,
+  espacoId,
   onChange,
   onRemove,
 }: {
   item: ItemDb;
-  clinicaId: string;
+  espacoId: string;
   onChange: (next: ItemDb) => void;
   onRemove: () => void;
 }) {
@@ -55,7 +55,7 @@ function ItemRow({
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    const url = await enviarFoto(file, clinicaId, item.id);
+    const url = await enviarFoto(file, espacoId, item.id);
     if (!url) return;
     await supabase.from("itens").update({ imagem_url: url }).eq("id", item.id);
     onChange({ ...item, imagem_url: url });
@@ -291,7 +291,7 @@ function NovoItemDialog({
 }
 
 export function StockManager() {
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const [lista, setLista] = useState<ItemDb[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [novoItemOpen, setNovoItemOpen] = useState(false);
@@ -301,13 +301,13 @@ export function StockManager() {
     supabase
       .from("itens")
       .select("*")
-      .eq("clinica_id", clinicaId)
+      .eq("espaco_id", espacoId)
       .order("created_at")
       .then(({ data }) => {
         setLista(data ?? []);
         setCarregando(false);
       });
-  }, [clinicaId]);
+  }, [espacoId]);
 
   function updateItem(id: string, next: ItemDb) {
     setLista((l) => l.map((i) => (i.id === id ? next : i)));
@@ -330,7 +330,7 @@ export function StockManager() {
     const { data: item, error } = await supabase
       .from("itens")
       .insert({
-        clinica_id: clinicaId,
+        espaco_id: espacoId,
         nome: dados.nome,
         categoria: dados.categoria,
         preco: dados.preco,
@@ -343,7 +343,7 @@ export function StockManager() {
 
     let imagemUrl: string | null = null;
     if (dados.arquivoFoto) {
-      imagemUrl = await enviarFoto(dados.arquivoFoto, clinicaId, item.id);
+      imagemUrl = await enviarFoto(dados.arquivoFoto, espacoId, item.id);
       if (imagemUrl) {
         await supabase.from("itens").update({ imagem_url: imagemUrl }).eq("id", item.id);
       }
@@ -374,7 +374,7 @@ export function StockManager() {
             <ItemRow
               key={item.id}
               item={item}
-              clinicaId={clinicaId}
+              espacoId={espacoId}
               onChange={(next) => updateItem(item.id, next)}
               onRemove={() => removeItem(item.id)}
             />

@@ -37,7 +37,7 @@ import {
   type SalaDb,
   type TipoPlanoDb,
 } from "@/lib/db-types";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 
 const diasSemana = [
@@ -62,7 +62,7 @@ function NovoPlanoDialog({
   tiposHabilitados: TipoPlanoDb[];
   salas: SalaDb[];
   itens: ItemDb[];
-  onCriar: (dados: Omit<PlanoDb, "id" | "clinica_id" | "created_at">) => void;
+  onCriar: (dados: Omit<PlanoDb, "id" | "espaco_id" | "created_at">) => void;
 }) {
   const tiposCriaveis = tiposHabilitados.filter((t) => t !== "avulso");
   const [tipo, setTipo] = useState<TipoPlanoDb>(tiposCriaveis[0] ?? "flex");
@@ -121,7 +121,7 @@ function NovoPlanoDialog({
         <DialogHeader>
           <DialogTitle>Novo plano</DialogTitle>
           <DialogDescription>
-            Disponível para os clientes desta clínica assinarem.
+            Disponível para os clientes deste espaço assinarem.
           </DialogDescription>
         </DialogHeader>
 
@@ -253,7 +253,7 @@ function NovoPlanoDialog({
                 min={0}
                 value={horasRemarcacao}
                 onChange={(e) => setHorasRemarcacao(e.target.value)}
-                placeholder="Usar política da clínica"
+                placeholder="Usar política do espaço"
               />
             </div>
           </div>
@@ -295,7 +295,7 @@ function NovoPlanoDialog({
 }
 
 export function PlanosTab() {
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const [lista, setLista] = useState<PlanoDb[]>([]);
   const [salas, setSalas] = useState<SalaDb[]>([]);
   const [itens, setItens] = useState<ItemDb[]>([]);
@@ -306,24 +306,24 @@ export function PlanosTab() {
   useEffect(() => {
     const supabase = createClient();
     Promise.all([
-      supabase.from("planos").select("*").eq("clinica_id", clinicaId).order("created_at"),
-      supabase.from("salas").select("*").eq("clinica_id", clinicaId),
-      supabase.from("itens").select("*").eq("clinica_id", clinicaId),
-      supabase.from("clinicas").select("tipos_plano_habilitados").eq("id", clinicaId).single(),
-    ]).then(([planosRes, salasRes, itensRes, clinicaRes]) => {
+      supabase.from("planos").select("*").eq("espaco_id", espacoId).order("created_at"),
+      supabase.from("salas").select("*").eq("espaco_id", espacoId),
+      supabase.from("itens").select("*").eq("espaco_id", espacoId),
+      supabase.from("espacos").select("tipos_plano_habilitados").eq("id", espacoId).single(),
+    ]).then(([planosRes, salasRes, itensRes, espacoRes]) => {
       setLista(planosRes.data ?? []);
       setSalas(salasRes.data ?? []);
       setItens(itensRes.data ?? []);
-      setTiposHabilitados(clinicaRes.data?.tipos_plano_habilitados ?? ["avulso"]);
+      setTiposHabilitados(espacoRes.data?.tipos_plano_habilitados ?? ["avulso"]);
       setCarregando(false);
     });
-  }, [clinicaId]);
+  }, [espacoId]);
 
-  async function criar(dados: Omit<PlanoDb, "id" | "clinica_id" | "created_at">) {
+  async function criar(dados: Omit<PlanoDb, "id" | "espaco_id" | "created_at">) {
     const supabase = createClient();
     const { data, error } = await supabase
       .from("planos")
-      .insert({ ...dados, clinica_id: clinicaId })
+      .insert({ ...dados, espaco_id: espacoId })
       .select("*")
       .single();
     if (!error && data) setLista((l) => [...l, data]);
@@ -349,11 +349,11 @@ export function PlanosTab() {
 
   return (
     <Card>
-      <CardHeader className="flex-row items-center justify-between space-y-0">
+      <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <div>
           <CardTitle className="text-base">Planos</CardTitle>
           <CardDescription>
-            Tipos liberados pela plataforma para esta clínica:{" "}
+            Tipos liberados pela plataforma para este espaço:{" "}
             {tiposHabilitados.map((t) => tiposPlanoInfoDb[t].label).join(", ")}.
           </CardDescription>
         </div>

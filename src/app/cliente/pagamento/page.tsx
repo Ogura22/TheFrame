@@ -78,7 +78,7 @@ function RetornoPagamento() {
       return (
         <Mensagem
           titulo="Reserva expirada"
-          texto="O prazo para pagamento acabou e o horário foi liberado. Se você pagou, a clínica fará o estorno ou confirmará sua reserva."
+          texto="O prazo para pagamento acabou e o horário foi liberado. Se você pagou, o espaço fará o estorno ou confirmará sua reserva."
         />
       );
     case "erro":

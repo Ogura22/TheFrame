@@ -58,7 +58,7 @@ export function AgendaCalendar({
           <Button variant="outline" size="icon-sm" onClick={() => mudarDia(1)}>
             <ChevronRight className="size-4" />
           </Button>
-          <span className="ml-2 text-sm font-medium capitalize">
+          <span className="ml-2 text-sm font-medium first-letter:uppercase">
             {date.toLocaleDateString("pt-BR", {
               weekday: "long",
               day: "2-digit",

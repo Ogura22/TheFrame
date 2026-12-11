@@ -46,8 +46,8 @@ export async function existeConflito(
   return (count ?? 0) > 0;
 }
 
-/** Mínimo de horas por reserva: do plano ativo do cliente, senão do plano avulso da clínica. */
-export async function horasMinimasDoCliente(admin: Admin, clienteId: string, clinicaId: string) {
+/** Mínimo de horas por reserva: do plano ativo do cliente, senão do plano avulso do espaço. */
+export async function horasMinimasDoCliente(admin: Admin, clienteId: string, espacoId: string) {
   const { data: assinatura } = await admin
     .from("assinaturas")
     .select("planos(horas_minimas)")
@@ -61,7 +61,7 @@ export async function horasMinimasDoCliente(admin: Admin, clienteId: string, cli
   const { data: avulso } = await admin
     .from("planos")
     .select("horas_minimas")
-    .eq("clinica_id", clinicaId)
+    .eq("espaco_id", espacoId)
     .eq("tipo", "avulso")
     .maybeSingle();
   return (avulso?.horas_minimas as number | undefined) ?? 1;
@@ -153,7 +153,7 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
   const { data: reserva } = await admin
     .from("reservas")
     .select(
-      "id, clinica_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, status, pago, valor_total, reagenda_de"
+      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, status, pago, valor_total, reagenda_de"
     )
     .eq("asaas_payment_id", paymentId)
     .maybeSingle();
@@ -206,7 +206,7 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
     await admin.from("reservas").update({ status: "cancelada" }).eq("id", substitui.id);
     await admin.from("reserva_itens").update({ reserva_id: reserva.id }).eq("reserva_id", substitui.id);
     await admin.from("notificacoes").insert({
-      clinica_id: reserva.clinica_id,
+      espaco_id: reserva.espaco_id,
       tipo: "reagendamento",
       titulo: "Reserva reagendada",
       descricao: `Reserva de ${formatarQuando(substitui.dia, substitui.hora_inicio, substitui.hora_fim)} passou para ${formatarQuando(reserva.dia, reserva.hora_inicio, reserva.hora_fim)}. Diferença de ${formatarReais(reserva.valor_total ?? 0)} paga.`,
@@ -218,13 +218,13 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
   await admin.from("notificacoes").insert(
     conflito
       ? {
-          clinica_id: reserva.clinica_id,
+          espaco_id: reserva.espaco_id,
           tipo: "pagamento",
           titulo: "Pagamento recebido para reserva expirada",
           descricao: `A reserva de ${quando} expirou antes do pagamento e o horário já foi ocupado. Estorne o valor ao cliente pelo painel do Asaas.`,
         }
       : {
-          clinica_id: reserva.clinica_id,
+          espaco_id: reserva.espaco_id,
           tipo: "pagamento",
           titulo: "Pagamento confirmado",
           descricao: `Reserva de ${quando} paga e confirmada.`,

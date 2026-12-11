@@ -2,7 +2,8 @@
 // mão por simplicidade neste estágio do projeto — dá pra trocar depois por
 // `supabase gen types typescript` quando o schema estabilizar.
 
-export type TipoPerfilDb = "super_admin" | "clinica_admin" | "recepcao" | "cliente";
+export type TipoPerfilDb = "super_admin" | "anfitriao" | "recepcao" | "cliente";
+export type AprovacaoEspacoDb = "pendente" | "aprovado" | "rejeitado";
 export type CheckoutTipoDb = "automatico" | "com_confirmacao";
 export type StatusReservaDb = "confirmada" | "pendente" | "cancelada";
 export type CategoriaItemDb = "material" | "produto" | "conveniencia";
@@ -11,10 +12,11 @@ export type StatusAssinaturaDb = "ativa" | "cancelada";
 export type TipoNotificacaoDb = "reserva" | "material" | "pagamento" | "reagendamento";
 export type MetodoPagamento = "pix" | "cartao";
 
-export interface ClinicaDb {
+export interface EspacoDb {
   id: string;
   nome: string;
-  cnpj: string;
+  documento: string;
+  aprovacao: AprovacaoEspacoDb;
   telefone: string | null;
   email: string | null;
   endereco: string | null;
@@ -28,7 +30,7 @@ export interface ClinicaDb {
 
 export interface SalaDb {
   id: string;
-  clinica_id: string;
+  espaco_id: string;
   nome: string;
   capacidade: number;
   valor_hora: number;
@@ -38,7 +40,7 @@ export interface SalaDb {
 export interface PerfilDb {
   id: string;
   tipo: TipoPerfilDb;
-  clinica_id: string | null;
+  espaco_id: string | null;
   nome: string;
   especialidade: string | null;
   foto_url: string | null;
@@ -53,7 +55,7 @@ export interface PerfilDb {
 
 export interface ItemDb {
   id: string;
-  clinica_id: string;
+  espaco_id: string;
   nome: string;
   categoria: CategoriaItemDb;
   preco: number;
@@ -64,7 +66,7 @@ export interface ItemDb {
 
 export interface ReservaDb {
   id: string;
-  clinica_id: string;
+  espaco_id: string;
   cliente_id: string;
   sala_id: string;
   dia: string;
@@ -94,7 +96,7 @@ export interface ReservaItemDb {
 }
 
 export interface PoliticaCancelamentoDb {
-  clinica_id: string;
+  espaco_id: string;
   horas_antecedencia_gratuita: number;
   percentual_cobrado_fora_prazo: number;
   reagendamento_requer_aprovacao: boolean;
@@ -102,7 +104,7 @@ export interface PoliticaCancelamentoDb {
 
 export interface NotificacaoDb {
   id: string;
-  clinica_id: string;
+  espaco_id: string;
   tipo: TipoNotificacaoDb;
   titulo: string;
   descricao: string | null;
@@ -112,7 +114,7 @@ export interface NotificacaoDb {
 
 export interface PlanoDb {
   id: string;
-  clinica_id: string;
+  espaco_id: string;
   tipo: TipoPlanoDb;
   nome: string;
   valor: number;
@@ -142,7 +144,7 @@ export interface AssinaturaDb {
 
 export interface ContratoDb {
   id: string;
-  clinica_id: string;
+  espaco_id: string;
   arquivo_url: string | null;
   texto_modelo: string | null;
   created_at: string;

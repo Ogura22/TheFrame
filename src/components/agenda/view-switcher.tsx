@@ -17,13 +17,13 @@ export function ViewSwitcher({
   onChange: (m: ModoVisaoAgenda) => void;
 }) {
   return (
-    <div className="flex items-center gap-1 rounded-full border bg-muted/50 p-1">
+    <div className="flex items-center gap-1 rounded-md border bg-muted/50 p-1">
       {OPCOES.map((o) => (
         <button
           key={o.valor}
           onClick={() => onChange(o.valor)}
           className={cn(
-            "rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
+            "rounded-[3px] px-3 py-1.5 text-xs font-medium transition-colors",
             modo === o.valor
               ? "bg-card text-foreground shadow-sm ring-1 ring-foreground/10"
               : "text-muted-foreground hover:text-foreground"

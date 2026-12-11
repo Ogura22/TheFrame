@@ -80,7 +80,7 @@ export function TermsGateDialog({
             className="mt-0.5"
           />
           Li e estou de acordo com o contrato de locação da sala e com a
-          política de cancelamento da clínica.
+          política de cancelamento do espaço.
           {!lido && " (role o texto até o fim para habilitar)"}
         </label>
 

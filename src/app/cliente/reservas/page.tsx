@@ -32,6 +32,7 @@ import { FieldBox } from "@/components/field-box";
 import { TimeRangeSelect } from "@/components/time-range-select";
 import { TermsGateDialog } from "@/components/terms-acceptance";
 import { List } from "lucide-react";
+import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { WeekView } from "@/components/agenda/week-view";
 import { MonthView } from "@/components/agenda/month-view";
@@ -40,7 +41,7 @@ import { toISODate, type EventoAgenda, type ModoVisaoAgenda } from "@/lib/agenda
 import { formatCurrency, formatDuracao, gerarSlots } from "@/lib/mock-data";
 import type { MetodoPagamento, PlanoDb, ReservaDb, StatusReservaDb } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
-import { useClinica } from "@/lib/clinica-context";
+import { useEspaco } from "@/lib/espaco-context";
 import { getPlanoAtivo } from "@/lib/plano-ativo";
 import { calcularReserva, centavos } from "@/lib/precos";
 import { Input } from "@/components/ui/input";
@@ -86,7 +87,7 @@ function StatusBadge({ status, aguardandoPgto }: { status: StatusReservaDb; agua
 }
 
 export default function MinhasReservasPage() {
-  const { clinicaId } = useClinica();
+  const { espacoId } = useEspaco();
   const router = useRouter();
   const [lista, setLista] = useState<ReservaView[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -117,7 +118,7 @@ export default function MinhasReservasPage() {
     const supabase = createClient();
     supabase.auth.getUser().then(({ data }) => {
       if (!data.user) return;
-      getPlanoAtivo(clinicaId, data.user.id).then(setPlanoAtivo);
+      getPlanoAtivo(espacoId, data.user.id).then(setPlanoAtivo);
       supabase
         .from("perfis")
         .select("cpf")
@@ -128,10 +129,10 @@ export default function MinhasReservasPage() {
     supabase
       .from("politicas_cancelamento")
       .select("horas_antecedencia_gratuita")
-      .eq("clinica_id", clinicaId)
+      .eq("espaco_id", espacoId)
       .maybeSingle()
       .then(({ data }) => setPoliticaGeral(data?.horas_antecedencia_gratuita ?? null));
-  }, [clinicaId]);
+  }, [espacoId]);
 
   async function carregarReservas(verificarPagamentos = true) {
     setCarregando(true);
@@ -211,7 +212,7 @@ export default function MinhasReservasPage() {
   const hojeISO = toISODate(new Date());
 
   // Canceladas pelo cliente continuam em "Próximas" até a data passar, para o
-  // estorno a combinar com a clínica ficar visível.
+  // estorno a combinar com o espaço ficar visível.
   const proximas = lista
     .filter((r) => r.dia >= hojeISO && (r.status !== "cancelada" || canceladaPeloCliente(r)))
     .sort((a, b) => a.dia.localeCompare(b.dia));
@@ -385,10 +386,10 @@ export default function MinhasReservasPage() {
             {canceladaPeloCliente(r) && (
               <p className="text-xs text-muted-foreground">
                 {(r.valor_estorno ?? 0) === 0
-                  ? "Cancelada fora do prazo, sem estorno pela política da clínica."
+                  ? "Cancelada fora do prazo, sem estorno pela política do espaço."
                   : r.estorno_realizado_em
-                    ? `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} realizado pela clínica em ${new Date(r.estorno_realizado_em).toLocaleDateString("pt-BR")}.`
-                    : `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} pendente: entre em contato com a clínica.`}
+                    ? `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} realizado pelo espaço em ${new Date(r.estorno_realizado_em).toLocaleDateString("pt-BR")}.`
+                    : `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} pendente: entre em contato com o espaço.`}
               </p>
             )}
           </div>
@@ -435,9 +436,12 @@ export default function MinhasReservasPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 pt-6 pb-16">
-      <div className="mt-1 flex items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
+    <div className="mx-auto max-w-3xl px-4 pt-8 pb-16 sm:px-6">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+          Minhas reservas
+        </h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           Consulte, reagende ou cancele suas reservas.
         </p>
       </div>
@@ -450,7 +454,7 @@ export default function MinhasReservasPage() {
         <button
           onClick={() => setVisao("lista")}
           className={cn(
-            "flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors",
+            "flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
             visao === "lista"
               ? "bg-card text-foreground shadow-sm ring-1 ring-foreground/10"
               : "border-transparent text-muted-foreground hover:text-foreground"
@@ -516,7 +520,7 @@ export default function MinhasReservasPage() {
               >
                 ›
               </Button>
-              <span className="ml-2 text-sm font-medium capitalize">
+              <span className="ml-2 text-sm font-medium first-letter:uppercase">
                 {diaSelecionado.toLocaleDateString("pt-BR", {
                   weekday: "long",
                   day: "2-digit",
@@ -574,7 +578,7 @@ export default function MinhasReservasPage() {
           <DialogHeader>
             <DialogTitle>Reagendar reserva</DialogTitle>
             <DialogDescription>
-              O novo horário vale assim que você confirmar e a clínica é
+              O novo horário vale assim que você confirmar e o espaço é
               avisada. Se a nova duração for maior, você paga só a diferença.
             </DialogDescription>
           </DialogHeader>
@@ -584,7 +588,7 @@ export default function MinhasReservasPage() {
               <div className="rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-800">
                 Fora do prazo de remarcação sem custo do seu plano
                 {limiteHoras !== null && ` (${limiteHoras}h de antecedência)`} —
-                a clínica pode cobrar uma taxa ao aprovar este reagendamento.
+                o espaço pode cobrar uma taxa ao aprovar este reagendamento.
               </div>
             )}
 
@@ -614,6 +618,7 @@ export default function MinhasReservasPage() {
                   mode="single"
                   selected={novaData}
                   onSelect={setNovaData}
+                  locale={ptBR}
                   disabled={{ before: new Date() }}
                 />
               </PopoverContent>
@@ -675,7 +680,7 @@ export default function MinhasReservasPage() {
                   <div className="rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-800">
                     A nova duração é menor que a reservada. A diferença de{" "}
                     {formatCurrency(salaNaoUsada)} não é devolvida automaticamente:
-                    em caso de estorno, entre em contato com a clínica.
+                    em caso de estorno, entre em contato com o espaço.
                   </div>
                 )}
 
@@ -763,7 +768,7 @@ export default function MinhasReservasPage() {
                 <p className="font-medium">Você não prefere reagendar?</p>
                 <p className="text-muted-foreground">
                   Você pode trocar para outro dia ou horário sem perder o que já pagou.
-                  No cancelamento, o estorno segue a política da clínica e a comissão e a
+                  No cancelamento, o estorno segue a política do espaço e a comissão e a
                   taxa da plataforma não são devolvidas.
                 </p>
               </div>
@@ -781,14 +786,14 @@ export default function MinhasReservasPage() {
           )}
 
           {etapaCancelamento === "confirmar" && !previaCancelamento && !erroCancelamento && (
-            <p className="text-sm text-muted-foreground">Consultando a política da clínica...</p>
+            <p className="text-sm text-muted-foreground">Consultando a política do espaço...</p>
           )}
 
           {etapaCancelamento === "confirmar" && previaCancelamento && (
             <div className="space-y-3 text-sm">
               <p className="text-muted-foreground">
-                Política da clínica: cancelamentos com {previaCancelamento.horasLimite}h ou mais de
-                antecedência têm estorno integral. Fora desse prazo, a clínica retém{" "}
+                Política do espaço: cancelamentos com {previaCancelamento.horasLimite}h ou mais de
+                antecedência têm estorno integral. Fora desse prazo, o espaço retém{" "}
                 {previaCancelamento.percentualRetido}% do valor.
               </p>
               <div className="space-y-1.5">
@@ -808,8 +813,8 @@ export default function MinhasReservasPage() {
               </div>
               <div className="rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-800">
                 {previaCancelamento.valorEstorno > 0
-                  ? `O estorno não é feito automaticamente: para receber ${formatCurrency(previaCancelamento.valorEstorno)}, entre em contato com a clínica.`
-                  : "Pela política da clínica, este cancelamento não tem estorno."}{" "}
+                  ? `O estorno não é feito automaticamente: para receber ${formatCurrency(previaCancelamento.valorEstorno)}, entre em contato com o espaço.`
+                  : "Pela política do espaço, este cancelamento não tem estorno."}{" "}
                 Comissão e taxa da plataforma não são estornadas.
               </div>
             </div>

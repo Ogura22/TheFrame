@@ -6,11 +6,11 @@ import { excluirCobrancaAsaas } from "@/lib/asaas";
 import { formatarQuando, formatarReais, hojeBrasil } from "@/lib/pagamentos";
 
 // Cancelamento de uma reserva paga pelo cliente, segundo a política da
-// clínica (politicas_cancelamento):
+// espaço (politicas_cancelamento):
 // - com a antecedência mínima ou mais: estorno integral;
-// - fora do prazo: a clínica retém percentual_cobrado_fora_prazo.
-// A base é o que a clínica recebeu (sala + itens); comissão e taxa da
-// plataforma não entram. O estorno é combinado com a clínica: o app só
+// - fora do prazo: o espaço retém percentual_cobrado_fora_prazo.
+// A base é o que o espaço recebeu (sala + itens); comissão e taxa da
+// plataforma não entram. O estorno é combinado com o espaço: o app só
 // calcula, guarda e avisa.
 //
 // GET  ?reserva=<id>  → prévia para o modal
@@ -25,7 +25,7 @@ function erro(mensagem: string, status = 400) {
 async function carregar(admin: Admin, reservaId: string, clienteId: string) {
   const { data: reserva } = await admin
     .from("reservas")
-    .select("id, clinica_id, cliente_id, dia, hora_inicio, hora_fim, valor, status, pago")
+    .select("id, espaco_id, cliente_id, dia, hora_inicio, hora_fim, valor, status, pago")
     .eq("id", reservaId)
     .maybeSingle();
   if (!reserva || reserva.cliente_id !== clienteId) return { falha: erro("Reserva não encontrada.", 404) };
@@ -37,12 +37,12 @@ async function carregar(admin: Admin, reservaId: string, clienteId: string) {
     admin
       .from("politicas_cancelamento")
       .select("horas_antecedencia_gratuita, percentual_cobrado_fora_prazo")
-      .eq("clinica_id", reserva.clinica_id)
+      .eq("espaco_id", reserva.espaco_id)
       .maybeSingle(),
     admin.from("reserva_itens").select("quantidade, preco_unitario").eq("reserva_id", reserva.id),
   ]);
 
-  // Mesmos padrões da tabela e da tela de política da clínica.
+  // Mesmos padrões da tabela e da tela de política do espaço.
   const horasLimite = politica?.horas_antecedencia_gratuita ?? 48;
   const percentualRetido = Math.min(Math.max(politica?.percentual_cobrado_fora_prazo ?? 100, 0), 100);
 
@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
 
   const quando = formatarQuando(reserva.dia, reserva.hora_inicio, reserva.hora_fim);
   await admin.from("notificacoes").insert({
-    clinica_id: reserva.clinica_id,
+    espaco_id: reserva.espaco_id,
     tipo: "reserva",
     titulo: "Reserva cancelada pelo cliente",
     descricao:
