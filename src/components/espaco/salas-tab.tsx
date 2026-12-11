@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ImagePlus, Loader2, Plus, Star, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,31 +21,283 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/mock-data";
+import { useEspaco } from "@/lib/espaco-context";
+import {
+  MAX_FOTOS_SALA,
+  TIPOS_FOTO,
+  apagarFotosSala,
+  enviarFotoSala,
+  salvarFotosSala,
+  validarFoto,
+} from "@/lib/fotos-salas";
 import type { SalaDb } from "@/lib/db-types";
+
+type DadosSala = { nome: string; capacidade: number; valor_hora: number };
+
+/** Miniatura com botões de capa e remover. */
+function Miniatura({
+  src,
+  capa,
+  onRemover,
+  onTornarCapa,
+  desabilitado,
+}: {
+  src: string;
+  capa: boolean;
+  onRemover: () => void;
+  onTornarCapa?: () => void;
+  desabilitado?: boolean;
+}) {
+  return (
+    <div className="group relative h-16 w-20 shrink-0 overflow-hidden rounded-md border bg-muted">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={src} alt="" className="size-full object-cover" />
+      {capa && (
+        <span className="absolute bottom-0 left-0 bg-black/60 px-1 text-[10px] font-medium text-white">
+          Capa
+        </span>
+      )}
+      <button
+        type="button"
+        aria-label="Remover foto"
+        disabled={desabilitado}
+        onClick={onRemover}
+        className="absolute right-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-black/60 text-white opacity-100 transition-opacity hover:bg-black/80 sm:opacity-0 sm:group-hover:opacity-100"
+      >
+        <X className="size-3" />
+      </button>
+      {!capa && onTornarCapa && (
+        <button
+          type="button"
+          aria-label="Usar como capa"
+          title="Usar como capa"
+          disabled={desabilitado}
+          onClick={onTornarCapa}
+          className="absolute bottom-0.5 left-0.5 flex size-5 items-center justify-center rounded-full bg-black/60 text-white opacity-100 transition-opacity hover:bg-black/80 sm:opacity-0 sm:group-hover:opacity-100"
+        >
+          <Star className="size-3" />
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Botão "+" que abre o seletor de arquivos (aceita várias de uma vez). */
+function AdicionarFoto({
+  restantes,
+  onArquivos,
+  carregando,
+}: {
+  restantes: number;
+  onArquivos: (files: File[]) => void;
+  carregando?: boolean;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  if (restantes <= 0) return null;
+  return (
+    <>
+      <button
+        type="button"
+        disabled={carregando}
+        onClick={() => ref.current?.click()}
+        className="flex h-16 w-20 shrink-0 flex-col items-center justify-center gap-0.5 rounded-md border border-dashed text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground disabled:opacity-60"
+      >
+        {carregando ? (
+          <Loader2 className="size-4 animate-spin" />
+        ) : (
+          <ImagePlus className="size-4" />
+        )}
+        <span className="text-[10px]">{carregando ? "Enviando" : "Adicionar"}</span>
+      </button>
+      <input
+        ref={ref}
+        type="file"
+        accept={TIPOS_FOTO.join(",")}
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          const files = Array.from(e.target.files ?? []).slice(0, restantes);
+          e.target.value = "";
+          if (files.length) onArquivos(files);
+        }}
+      />
+    </>
+  );
+}
+
+/** Fotos de uma sala já cadastrada: adicionar, remover e escolher a capa. */
+function FotosDaSala({
+  sala,
+  onAtualizar,
+}: {
+  sala: SalaDb;
+  onAtualizar: (sala: SalaDb) => void;
+}) {
+  const { espacoId } = useEspaco();
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const fotos = sala.fotos ?? [];
+
+  async function gravar(novas: string[]) {
+    await salvarFotosSala(sala.id, novas);
+    onAtualizar({ ...sala, fotos: novas });
+  }
+
+  async function adicionar(files: File[]) {
+    setErro(null);
+    const invalida = files.map(validarFoto).find(Boolean);
+    if (invalida) return setErro(invalida);
+    setOcupado(true);
+    const enviadas: string[] = [];
+    try {
+      for (const f of files) enviadas.push(await enviarFotoSala(f, espacoId, sala.id));
+      await gravar([...fotos, ...enviadas].slice(0, MAX_FOTOS_SALA));
+    } catch (e) {
+      await apagarFotosSala(enviadas);
+      setErro(`Não foi possível enviar a foto. ${e instanceof Error ? e.message : ""}`);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function remover(url: string) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await gravar(fotos.filter((f) => f !== url));
+      await apagarFotosSala([url]);
+    } catch {
+      setErro("Não foi possível remover a foto.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function tornarCapa(url: string) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await gravar([url, ...fotos.filter((f) => f !== url)]);
+    } catch {
+      setErro("Não foi possível trocar a capa.");
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-2">
+        {fotos.map((url, i) => (
+          <Miniatura
+            key={url}
+            src={url}
+            capa={i === 0}
+            desabilitado={ocupado}
+            onRemover={() => remover(url)}
+            onTornarCapa={() => tornarCapa(url)}
+          />
+        ))}
+        <AdicionarFoto
+          restantes={MAX_FOTOS_SALA - fotos.length}
+          onArquivos={adicionar}
+          carregando={ocupado}
+        />
+      </div>
+      {erro && <p className="text-xs text-destructive">{erro}</p>}
+    </div>
+  );
+}
 
 function NovaSalaDialog({
   open,
   onOpenChange,
   onCriar,
+  onAtualizar,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCriar: (dados: { nome: string; capacidade: number; valor_hora: number }) => void;
+  onCriar: (dados: DadosSala) => Promise<SalaDb | null>;
+  onAtualizar: (sala: SalaDb) => void;
 }) {
+  const { espacoId } = useEspaco();
   const [nome, setNome] = useState("");
   const [capacidade, setCapacidade] = useState("1");
   const [valorHora, setValorHora] = useState("");
+  const [arquivos, setArquivos] = useState<{ file: File; preview: string }[]>([]);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  // URLs de pré-visualização criadas; liberadas ao limpar e ao desmontar.
+  const previews = useRef<string[]>([]);
+  useEffect(() => {
+    const lista = previews.current;
+    return () => lista.forEach((u) => URL.revokeObjectURL(u));
+  }, []);
 
   function limpar() {
     setNome("");
     setCapacidade("1");
     setValorHora("");
+    previews.current.forEach((u) => URL.revokeObjectURL(u));
+    previews.current.length = 0;
+    setArquivos([]);
+    setErro(null);
+  }
+
+  function adicionar(files: File[]) {
+    setErro(null);
+    const invalida = files.map(validarFoto).find(Boolean);
+    if (invalida) return setErro(invalida);
+    const novos = files.slice(0, MAX_FOTOS_SALA - arquivos.length).map((file) => {
+      const preview = URL.createObjectURL(file);
+      previews.current.push(preview);
+      return { file, preview };
+    });
+    setArquivos((l) => [...l, ...novos]);
+  }
+
+  async function criar() {
+    setErro(null);
+    setSalvando(true);
+    const sala = await onCriar({
+      nome: nome.trim(),
+      capacidade: Number(capacidade) || 1,
+      valor_hora: Number(valorHora) || 0,
+    });
+    if (!sala) {
+      setSalvando(false);
+      setErro("Não foi possível criar a sala. Tente novamente.");
+      return;
+    }
+
+    if (arquivos.length > 0) {
+      const enviadas: string[] = [];
+      try {
+        for (const a of arquivos) enviadas.push(await enviarFotoSala(a.file, espacoId, sala.id));
+        await salvarFotosSala(sala.id, enviadas);
+        onAtualizar({ ...sala, fotos: enviadas });
+      } catch {
+        await apagarFotosSala(enviadas);
+        setSalvando(false);
+        // A sala já existe: o anfitrião pode tentar as fotos de novo na lista.
+        limpar();
+        onOpenChange(false);
+        alert("A sala foi criada, mas as fotos não foram enviadas. Adicione-as na lista de salas.");
+        return;
+      }
+    }
+
+    setSalvando(false);
+    limpar();
+    onOpenChange(false);
   }
 
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
+        if (salvando) return;
         onOpenChange(o);
         if (!o) limpar();
       }}
@@ -65,7 +317,7 @@ function NovaSalaDialog({
               id="sala-nome"
               value={nome}
               onChange={(e) => setNome(e.target.value)}
-              placeholder="Ex: Sala 1 — Consultório Odonto"
+              placeholder="Ex: Sala 1 — Reunião"
             />
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -91,22 +343,36 @@ function NovaSalaDialog({
               />
             </div>
           </div>
+          <div className="space-y-1.5">
+            <Label>Fotos (até {MAX_FOTOS_SALA})</Label>
+            <div className="flex flex-wrap gap-2">
+              {arquivos.map((a, i) => (
+                <Miniatura
+                  key={a.preview}
+                  src={a.preview}
+                  capa={i === 0}
+                  desabilitado={salvando}
+                  onRemover={() => setArquivos((l) => l.filter((x) => x !== a))}
+                  onTornarCapa={() => setArquivos((l) => [a, ...l.filter((x) => x !== a)])}
+                />
+              ))}
+              <AdicionarFoto
+                restantes={MAX_FOTOS_SALA - arquivos.length}
+                onArquivos={adicionar}
+                carregando={salvando}
+              />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              JPG, PNG ou WebP, até 5 MB cada. A primeira foto é a capa.
+            </p>
+          </div>
+          {erro && <p className="text-sm text-destructive">{erro}</p>}
         </div>
 
         <DialogFooter>
-          <Button
-            disabled={!nome.trim() || !valorHora}
-            onClick={() => {
-              onCriar({
-                nome: nome.trim(),
-                capacidade: Number(capacidade) || 1,
-                valor_hora: Number(valorHora) || 0,
-              });
-              limpar();
-              onOpenChange(false);
-            }}
-          >
-            Criar sala
+          <Button disabled={!nome.trim() || !valorHora || salvando} onClick={criar}>
+            {salvando && <Loader2 className="size-4 animate-spin" />}
+            {salvando ? "Criando..." : "Criar sala"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -119,11 +385,13 @@ export function SalasTab({
   carregando,
   onCriar,
   onRemover,
+  onAtualizar,
 }: {
   salas: SalaDb[];
   carregando: boolean;
-  onCriar: (dados: { nome: string; capacidade: number; valor_hora: number }) => void;
+  onCriar: (dados: DadosSala) => Promise<SalaDb | null>;
   onRemover: (id: string) => void;
+  onAtualizar: (sala: SalaDb) => void;
 }) {
   const [novaOpen, setNovaOpen] = useState(false);
 
@@ -133,7 +401,8 @@ export function SalasTab({
         <div>
           <CardTitle className="text-base">Salas</CardTitle>
           <CardDescription>
-            Espaços disponíveis para locação neste espaço.
+            Salas disponíveis para locação neste espaço. Até {MAX_FOTOS_SALA} fotos por
+            sala aparecem em carrossel para o cliente.
           </CardDescription>
         </div>
         <Button size="sm" onClick={() => setNovaOpen(true)}>
@@ -154,29 +423,38 @@ export function SalasTab({
           </p>
         )}
         {salas.map((s) => (
-          <div
-            key={s.id}
-            className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
-          >
-            <div>
-              <p className="text-sm font-medium">{s.nome}</p>
-              <p className="text-xs text-muted-foreground">
-                Capacidade {s.capacidade} · {formatCurrency(s.valor_hora)}/h
-              </p>
+          <div key={s.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium">{s.nome}</p>
+                <p className="text-xs text-muted-foreground">
+                  Capacidade {s.capacidade} · {formatCurrency(s.valor_hora)}/h
+                  {(s.fotos?.length ?? 0) === 0 && (
+                    <span className="ml-1 text-amber-600">· sem fotos</span>
+                  )}
+                </p>
+              </div>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={`Remover ${s.nome}`}
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => onRemover(s.id)}
+              >
+                <Trash2 className="size-4" />
+              </Button>
             </div>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground hover:text-destructive"
-              onClick={() => onRemover(s.id)}
-            >
-              <Trash2 className="size-4" />
-            </Button>
+            <FotosDaSala sala={s} onAtualizar={onAtualizar} />
           </div>
         ))}
       </CardContent>
 
-      <NovaSalaDialog open={novaOpen} onOpenChange={setNovaOpen} onCriar={onCriar} />
+      <NovaSalaDialog
+        open={novaOpen}
+        onOpenChange={setNovaOpen}
+        onCriar={onCriar}
+        onAtualizar={onAtualizar}
+      />
     </Card>
   );
 }

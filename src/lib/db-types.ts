@@ -25,6 +25,8 @@ export interface EspacoDb {
   tipos_plano_habilitados: TipoPlanoDb[];
   comissao_percentual: number;
   asaas_wallet_id: string | null;
+  /** Logomarca do espaço (bucket "marcas"), mostrada ao cliente. */
+  logo_url: string | null;
   created_at: string;
 }
 
@@ -34,6 +36,8 @@ export interface SalaDb {
   nome: string;
   capacidade: number;
   valor_hora: number;
+  /** Até 3 URLs públicas (bucket "salas"); a primeira é a capa. */
+  fotos: string[];
   created_at: string;
 }
 

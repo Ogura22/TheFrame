@@ -24,6 +24,7 @@ import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
+import { SalaCarrossel } from "@/components/sala-carrossel";
 import { TimeRangeSlider } from "@/components/time-range-slider";
 import { ItemsCatalog, type CatalogItem } from "@/components/items-catalog";
 import { TermsGateDialog } from "@/components/terms-acceptance";
@@ -238,15 +239,22 @@ export default function ClientePage() {
               {salas.map((s) => {
                 const ativa = s.id === salaId;
                 return (
-                  <button
+                  <div
                     key={s.id}
+                    className={cn(
+                      "overflow-hidden rounded-2xl border bg-card transition-all hover:border-foreground/40",
+                      ativa && "border-primary ring-2 ring-primary/20"
+                    )}
+                  >
+                  {/* Tocar na foto também escolhe a sala; arrastar passa as fotos. */}
+                  <div onClick={() => setSalaId(s.id)} className="cursor-pointer">
+                    <SalaCarrossel fotos={s.fotos ?? []} nome={s.nome} />
+                  </div>
+                  <button
                     type="button"
                     aria-pressed={ativa}
                     onClick={() => setSalaId(s.id)}
-                    className={cn(
-                      "rounded-2xl border bg-card p-4 text-left transition-all hover:border-foreground/40",
-                      ativa && "border-primary ring-2 ring-primary/20"
-                    )}
+                    className="block w-full p-4 text-left"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <p className="font-medium leading-snug">{s.nome}</p>
@@ -266,6 +274,7 @@ export default function ClientePage() {
                       </span>
                     </div>
                   </button>
+                  </div>
                 );
               })}
             </div>

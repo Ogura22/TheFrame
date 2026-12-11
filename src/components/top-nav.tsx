@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
+import { MarcaEspaco } from "@/components/marca-espaco";
 
 const labelTipo: Record<string, string> = {
   super_admin: "Super Admin",
@@ -34,6 +35,7 @@ export function TopNav() {
   const [perfilOpen, setPerfilOpen] = useState(false);
   const [saindo, setSaindo] = useState(false);
   const [carregado, setCarregado] = useState(false);
+  const [marca, setMarca] = useState<{ nome: string; logo_url: string | null } | null>(null);
 
   useEffect(() => {
     let ativo = true;
@@ -47,6 +49,7 @@ export function TopNav() {
         setEmail(null);
         setNome(null);
         setTipo(null);
+        setMarca(null);
         setCarregado(true);
         return;
       }
@@ -55,13 +58,25 @@ export function TopNav() {
 
       const { data: perfil } = await supabase
         .from("perfis")
-        .select("nome, tipo")
+        .select("nome, tipo, espaco_id")
         .eq("id", data.user.id)
         .single();
+
+      // White label: o cliente vê a marca do espaço dele.
+      let marcaDoEspaco: { nome: string; logo_url: string | null } | null = null;
+      if (perfil?.tipo === "cliente" && perfil.espaco_id) {
+        const { data: espaco } = await supabase
+          .from("espacos")
+          .select("nome, logo_url")
+          .eq("id", perfil.espaco_id)
+          .maybeSingle();
+        marcaDoEspaco = espaco ?? null;
+      }
 
       if (!ativo) return;
       setNome(perfil?.nome ?? data.user.email ?? null);
       setTipo(perfil?.tipo ?? null);
+      setMarca(marcaDoEspaco);
       setCarregado(true);
     }
 
@@ -98,14 +113,23 @@ export function TopNav() {
   return (
     <header className="sticky top-0 z-20 border-b border-border/60 bg-background/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" className="group flex items-center gap-2.5">
-          <span className="flex size-8 items-center justify-center rounded-xl bg-primary text-[11px] font-bold tracking-tight text-primary-foreground shadow-sm shadow-primary/30 transition-transform group-hover:-rotate-3">
-            TF
-          </span>
-          <span className="text-base font-semibold tracking-tight">
-            The Frame
-          </span>
-        </Link>
+        {!carregado ? (
+          // Evita piscar a marca The Frame antes de saber se é um cliente.
+          <span className="h-8 w-32" aria-hidden />
+        ) : marca ? (
+          <Link href="/" className="min-w-0">
+            <MarcaEspaco nome={marca.nome} logoUrl={marca.logo_url} />
+          </Link>
+        ) : (
+          <Link href="/" className="group flex items-center gap-2.5">
+            <span className="flex size-8 items-center justify-center rounded-xl bg-primary text-[11px] font-bold tracking-tight text-primary-foreground shadow-sm shadow-primary/30 transition-transform group-hover:-rotate-3">
+              TF
+            </span>
+            <span className="text-base font-semibold tracking-tight">
+              The Frame
+            </span>
+          </Link>
+        )}
 
         {nome ? (
           <button

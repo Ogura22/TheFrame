@@ -16,6 +16,8 @@ import type { EventoAgenda, ModoVisaoAgenda } from "@/lib/agenda-types";
 import { StockManager } from "@/components/stock-manager";
 import { ClientesTab } from "@/components/espaco/clientes-tab";
 import { SalasTab } from "@/components/espaco/salas-tab";
+import { apagarFotosSala } from "@/lib/fotos-salas";
+import { MarcaTab } from "@/components/espaco/marca-tab";
 import { PoliticaTab } from "@/components/espaco/politica-tab";
 import { NotificacoesTab } from "@/components/espaco/notificacoes-tab";
 import { PlanosTab } from "@/components/espaco/planos-tab";
@@ -162,13 +164,22 @@ export default function EspacoPage() {
       .insert({ ...dados, espaco_id: espacoId })
       .select("*")
       .single();
-    if (!error && data) setSalas((l) => [...l, data]);
+    if (error || !data) return null;
+    setSalas((l) => [...l, data]);
+    return data as SalaDb;
+  }
+
+  function atualizarSala(sala: SalaDb) {
+    setSalas((l) => l.map((s) => (s.id === sala.id ? sala : s)));
   }
 
   async function removerSala(id: string) {
     const supabase = createClient();
+    const fotos = salas.find((s) => s.id === id)?.fotos ?? [];
     const { error } = await supabase.from("salas").delete().eq("id", id);
-    if (!error) setSalas((l) => l.filter((s) => s.id !== id));
+    if (error) return;
+    setSalas((l) => l.filter((s) => s.id !== id));
+    await apagarFotosSala(fotos);
   }
 
   // O espaço recebe a sala e os itens pelo split; comissão e taxa são pagas
@@ -234,6 +245,7 @@ export default function EspacoPage() {
           <TabsTrigger value="notificacoes">Notificações</TabsTrigger>
           <TabsTrigger value="contrato">Contrato</TabsTrigger>
           <TabsTrigger value="financeiro">Financeiro</TabsTrigger>
+          <TabsTrigger value="marca">Marca</TabsTrigger>
         </TabsList>
 
         <TabsContent value="agenda" className="mt-4">
@@ -377,6 +389,7 @@ export default function EspacoPage() {
             carregando={carregandoSalas}
             onCriar={criarSala}
             onRemover={removerSala}
+            onAtualizar={atualizarSala}
           />
         </TabsContent>
 
@@ -453,6 +466,10 @@ export default function EspacoPage() {
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="marca" className="mt-4">
+          <MarcaTab />
         </TabsContent>
 
         <TabsContent value="financeiro" className="mt-4 space-y-4">
