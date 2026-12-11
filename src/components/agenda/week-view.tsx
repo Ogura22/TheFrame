@@ -53,7 +53,7 @@ export function WeekView({
           >
             <ChevronRight className="size-4" />
           </Button>
-          <span className="ml-2 text-sm font-medium capitalize">
+          <span className="ml-2 text-sm font-medium first-letter:uppercase">
             {dias[0].toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })} –{" "}
             {dias[6].toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
           </span>

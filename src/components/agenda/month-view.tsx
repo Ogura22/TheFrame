@@ -51,7 +51,7 @@ export function MonthView({
           <Button variant="outline" size="icon-sm" onClick={() => mudarMes(1)}>
             <ChevronRight className="size-4" />
           </Button>
-          <span className="ml-2 text-sm font-medium capitalize">
+          <span className="ml-2 text-sm font-medium first-letter:uppercase">
             {date.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
           </span>
         </div>
@@ -90,7 +90,7 @@ export function MonthView({
               <button
                 onClick={() => onAbrirDia(d)}
                 className={cn(
-                  "mb-0.5 self-start rounded-full px-1.5 text-xs font-medium",
+                  "mb-0.5 self-start rounded-[3px] px-1.5 text-xs font-medium",
                   iso === hoje && "bg-primary text-primary-foreground",
                   !doMes && "text-muted-foreground/50"
                 )}

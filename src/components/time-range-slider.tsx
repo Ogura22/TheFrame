@@ -101,34 +101,46 @@ export function TimeRangeSlider({
 
   return (
     <div>
-      <div className="overflow-x-auto rounded-lg border bg-card">
-        <div className="flex min-w-max">
-          {slots.map((slot) => {
-            const isBlocked = blockedSet.has(slot);
-            const selected = isSelected(slot);
-            const isAnchor = slot === anchor;
-            return (
-              <button
-                key={slot}
-                type="button"
-                disabled={isBlocked}
-                onClick={() => selectSlot(slot)}
-                className={cn(
-                  "relative flex h-16 w-14 shrink-0 flex-col items-center justify-end border-r pb-1 text-[11px] transition-colors last:border-r-0",
-                  isBlocked &&
-                    "cursor-not-allowed bg-[repeating-linear-gradient(135deg,var(--muted)_0px,var(--muted)_4px,transparent_4px,transparent_8px)] text-muted-foreground/50",
-                  !isBlocked && selected && "bg-primary text-primary-foreground",
-                  !isBlocked &&
-                    !selected &&
-                    "text-muted-foreground hover:bg-muted",
-                  isAnchor && !isBlocked && "ring-2 ring-inset ring-primary"
-                )}
-              >
-                <span>{slot}</span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-8">
+        {slots.map((slot) => {
+          const isBlocked = blockedSet.has(slot);
+          const selected = isSelected(slot);
+          const isAnchor = slot === anchor;
+          return (
+            <button
+              key={slot}
+              type="button"
+              disabled={isBlocked}
+              onClick={() => selectSlot(slot)}
+              aria-pressed={selected}
+              className={cn(
+                "h-10 rounded-lg border text-sm tabular-nums transition-colors",
+                isBlocked &&
+                  "cursor-not-allowed border-transparent bg-[repeating-linear-gradient(135deg,var(--muted)_0px,var(--muted)_4px,transparent_4px,transparent_8px)] text-muted-foreground/40 line-through",
+                !isBlocked &&
+                  selected &&
+                  "border-primary bg-primary font-medium text-primary-foreground",
+                !isBlocked &&
+                  !selected &&
+                  "bg-card text-foreground hover:border-primary/50 hover:bg-accent",
+                isAnchor && !isBlocked && "ring-2 ring-primary/40 ring-offset-1"
+              )}
+            >
+              {slot}
+            </button>
+          );
+        })}
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded border bg-card" /> Livre
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded bg-primary" /> Selecionado
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded bg-muted" /> Ocupado
+        </span>
       </div>
       {anchor && (
         <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">

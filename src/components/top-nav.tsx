@@ -17,7 +17,7 @@ import { createClient } from "@/lib/supabase/client";
 
 const labelTipo: Record<string, string> = {
   super_admin: "Super Admin",
-  clinica_admin: "Administração da clínica",
+  anfitriao: "Anfitrião do espaço",
   recepcao: "Recepção",
   cliente: "Cliente",
 };
@@ -33,6 +33,7 @@ export function TopNav() {
   const [tipo, setTipo] = useState<string | null>(null);
   const [perfilOpen, setPerfilOpen] = useState(false);
   const [saindo, setSaindo] = useState(false);
+  const [carregado, setCarregado] = useState(false);
 
   useEffect(() => {
     let ativo = true;
@@ -46,6 +47,7 @@ export function TopNav() {
         setEmail(null);
         setNome(null);
         setTipo(null);
+        setCarregado(true);
         return;
       }
 
@@ -60,6 +62,7 @@ export function TopNav() {
       if (!ativo) return;
       setNome(perfil?.nome ?? data.user.email ?? null);
       setTipo(perfil?.tipo ?? null);
+      setCarregado(true);
     }
 
     carregarUsuario();
@@ -93,29 +96,45 @@ export function TopNav() {
   }
 
   return (
-    <header className="sticky top-0 z-10 border-b bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/80">
-      <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4">
-        <Link href="/" className="flex items-center gap-2.5">
-          <span className="flex size-7 items-center justify-center rounded-md bg-primary text-xs font-bold tracking-tight text-primary-foreground">
+    <header className="sticky top-0 z-20 border-b border-border/60 bg-background/80 backdrop-blur-xl">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+        <Link href="/" className="group flex items-center gap-2.5">
+          <span className="flex size-8 items-center justify-center rounded-xl bg-primary text-[11px] font-bold tracking-tight text-primary-foreground shadow-sm shadow-primary/30 transition-transform group-hover:-rotate-3">
             TF
           </span>
-          <span className="text-[15px] font-semibold tracking-tight">
+          <span className="text-base font-semibold tracking-tight">
             The Frame
           </span>
         </Link>
 
-        {nome && (
+        {nome ? (
           <button
             type="button"
             onClick={() => setPerfilOpen(true)}
-            className="rounded-full"
+            className="rounded-full ring-offset-background transition-shadow hover:ring-2 hover:ring-primary/30 hover:ring-offset-2"
+            aria-label="Abrir minha conta"
           >
-            <Avatar className="size-8 cursor-pointer">
-              <AvatarFallback className="bg-secondary text-xs font-medium">
+            <Avatar className="size-9 cursor-pointer">
+              <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
                 {iniciais(nome)}
               </AvatarFallback>
             </Avatar>
           </button>
+        ) : (
+          carregado && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                render={<Link href="/login" />}
+              >
+                Entrar
+              </Button>
+              <Button size="sm" render={<Link href="/cadastro" />}>
+                Criar conta
+              </Button>
+            </div>
+          )
         )}
       </div>
 
@@ -124,7 +143,7 @@ export function TopNav() {
           <DialogHeader>
             <DialogTitle>Minha conta</DialogTitle>
             <DialogDescription>
-              Dados de acesso ao The Frame Coworking.
+              Dados de acesso ao The Frame.
             </DialogDescription>
           </DialogHeader>
 

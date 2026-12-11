@@ -6,7 +6,7 @@ import { CalendarCheck, CalendarPlus, ShoppingBag, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CartProvider } from "@/lib/cart-context";
 import { ReservationProvider } from "@/lib/reservation-context";
-import { ClinicaProvider } from "@/lib/clinica-context";
+import { EspacoProvider } from "@/lib/espaco-context";
 
 const links = [
   { href: "/cliente/perfil", label: "Perfil", icon: User },
@@ -16,23 +16,23 @@ const links = [
 ];
 
 export function ClienteShell({
-  clinicaId,
-  clinicaNome,
+  espacoId,
+  espacoNome,
   children,
 }: {
-  clinicaId: string;
-  clinicaNome: string;
+  espacoId: string;
+  espacoNome: string;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
 
   return (
-    <ClinicaProvider clinicaId={clinicaId} clinicaNome={clinicaNome}>
+    <EspacoProvider espacoId={espacoId} espacoNome={espacoNome}>
       <ReservationProvider>
         <CartProvider>
           <div>
-            <div className="border-b bg-background/95 backdrop-blur">
-              <div className="mx-auto flex max-w-xl gap-1 overflow-x-auto px-3 py-2">
+            <div className="border-b bg-background/60 backdrop-blur">
+              <div className="mx-auto flex max-w-6xl gap-1 overflow-x-auto px-4 py-2 sm:px-6">
                 {links.map((l) => {
                   const active =
                     l.href === "/cliente"
@@ -44,9 +44,9 @@ export function ClienteShell({
                       key={l.href}
                       href={l.href}
                       className={cn(
-                        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-sm font-medium transition-colors",
+                        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors",
                         active
-                          ? "bg-secondary text-secondary-foreground"
+                          ? "bg-accent text-accent-foreground"
                           : "text-muted-foreground hover:bg-muted hover:text-foreground"
                       )}
                     >
@@ -61,6 +61,6 @@ export function ClienteShell({
           </div>
         </CartProvider>
       </ReservationProvider>
-    </ClinicaProvider>
+    </EspacoProvider>
   );
 }

@@ -99,10 +99,10 @@ export default function PerfilPage() {
   }
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Perfil</h1>
+    <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
+      <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Perfil</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Seus dados e o plano que rege suas reservas nesta clínica.
+        Seus dados e o plano que rege suas reservas neste espaço.
       </p>
 
       <Tabs defaultValue="conta" className="mt-6">
@@ -155,7 +155,7 @@ export default function PerfilPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="especialidade">Especialidade</Label>
+            <Label htmlFor="especialidade">Profissão ou área de atuação</Label>
             <Input
               id="especialidade"
               value={perfil.especialidade ?? ""}
@@ -171,7 +171,7 @@ export default function PerfilPage() {
               <Input id="cpf" value={perfil.cpf ?? ""} disabled />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="registro">Registro profissional (CRO/CRM)</Label>
+              <Label htmlFor="registro">Registro profissional (opcional)</Label>
               <Input
                 id="registro"
                 value={perfil.registro_profissional ?? ""}
@@ -179,7 +179,7 @@ export default function PerfilPage() {
                   setSalvo(false);
                   setPerfil({ ...perfil, registro_profissional: e.target.value });
                 }}
-                placeholder="Ex: CRO-SP 12345"
+                placeholder="Ex: número de registro, se tiver"
               />
             </div>
           </div>

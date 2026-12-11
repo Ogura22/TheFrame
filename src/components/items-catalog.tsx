@@ -50,7 +50,7 @@ export function ItemsCatalog({
             key={c}
             onClick={() => setFiltro(c)}
             className={cn(
-              "rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+              "rounded-md border px-3.5 py-1.5 text-xs font-medium transition-colors",
               filtro === c
                 ? "border-primary bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-muted"
@@ -64,7 +64,7 @@ export function ItemsCatalog({
       <div
         className={cn(
           "grid gap-3",
-          compact ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4"
+          compact ? "grid-cols-2 sm:grid-cols-3" : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4"
         )}
       >
         {filtrados.map((item) => {
@@ -72,28 +72,31 @@ export function ItemsCatalog({
           return (
             <div
               key={item.id}
-              className="overflow-hidden rounded-lg border bg-card"
+              className="flex flex-col overflow-hidden rounded-2xl border bg-card transition-colors hover:border-foreground/40"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={item.imagem}
                 alt={item.nome}
                 className={cn(
-                  "w-full object-cover",
-                  compact ? "h-16" : "h-28"
+                  "w-full bg-muted object-cover",
+                  compact ? "h-16" : "aspect-[4/3]"
                 )}
               />
-              <div className="space-y-1.5 p-2">
-                <p className="line-clamp-2 text-xs font-medium leading-tight">
+              <div className="flex flex-1 flex-col gap-2 p-3">
+                <p className="line-clamp-2 text-sm font-medium leading-tight">
                   {item.nome}
                 </p>
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                  <span className="text-sm font-semibold">
                     {formatCurrency(item.preco)}
                   </span>
                   {!compact && (
-                    <Badge variant="secondary" className="text-[10px]">
-                      {item.estoque} em estoque
+                    <Badge
+                      variant="secondary"
+                      className="shrink-0 whitespace-nowrap text-[10px]"
+                    >
+                      {item.estoque > 0 ? `${item.estoque} em estoque` : "Esgotado"}
                     </Badge>
                   )}
                 </div>
@@ -102,13 +105,14 @@ export function ItemsCatalog({
                   <Button
                     size="sm"
                     variant="outline"
-                    className="w-full"
+                    className="mt-auto w-full"
+                    disabled={item.estoque <= 0}
                     onClick={() => onQtyChange(item.id, 1)}
                   >
-                    Adicionar
+                    {item.estoque <= 0 ? "Esgotado" : "Adicionar"}
                   </Button>
                 ) : (
-                  <div className="flex items-center justify-between rounded-md border">
+                  <div className="mt-auto flex items-center justify-between rounded-lg border">
                     <button
                       className="flex size-7 items-center justify-center text-muted-foreground hover:text-foreground"
                       onClick={() => onQtyChange(item.id, Math.max(0, qty - 1))}
