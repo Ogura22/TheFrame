@@ -7,12 +7,8 @@ import {
   excluirCobrancaAsaas,
 } from "@/lib/asaas";
 import { filtroReservaAtiva } from "@/lib/agenda-types";
-import { gerarSlots } from "@/lib/mock-data";
-
-/** Inícios possíveis de uma reserva (07:00 a 23:30, de 30 em 30 min). */
-export const HORARIOS_RESERVA = gerarSlots("07:00", "24:00", 30);
-/** O fim é exclusivo: qualquer horário depois do primeiro, até 24:00. */
-export const FINS_RESERVA = [...HORARIOS_RESERVA.slice(1), "24:00"];
+// Blocos de 1 h, os mesmos da tela; o servidor recusa horários fora deles.
+export { HORARIOS_RESERVA, FINS_RESERVA } from "@/lib/mock-data";
 
 type Admin = ReturnType<typeof createAdminClient>;
 

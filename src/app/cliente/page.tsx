@@ -33,12 +33,18 @@ import { useReservation } from "@/lib/reservation-context";
 import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
 import { getPlanoAtivo } from "@/lib/plano-ativo";
-import { formatCurrency, formatDuracao, gerarSlots } from "@/lib/mock-data";
+import {
+  HORARIOS_RESERVA,
+  PASSO_RESERVA_MIN,
+  blocosOcupados,
+  formatCurrency,
+  formatDuracao,
+} from "@/lib/mock-data";
 import { toISODate } from "@/lib/agenda-types";
 import { calcularReserva, horasEntre } from "@/lib/precos";
 import type { ItemDb, MetodoPagamento, PlanoDb, SalaDb } from "@/lib/db-types";
 
-const HORARIOS = gerarSlots("07:00", "24:00", 30);
+const HORARIOS = HORARIOS_RESERVA;
 const PLACEHOLDER_IMG = "https://picsum.photos/seed/item-sem-foto/300/300";
 
 function paraCatalogo(item: ItemDb): CatalogItem {
@@ -122,15 +128,7 @@ export default function ClientePage() {
     supabase
       .rpc("horarios_ocupados", { p_sala_id: salaId, p_dia: toISODate(data) })
       .then(({ data: ocupadas }: { data: { hora_inicio: string; hora_fim: string }[] | null }) => {
-        const slotsOcupados = new Set<string>();
-        for (const r of ocupadas ?? []) {
-          const inicioIdx = HORARIOS.indexOf(r.hora_inicio.slice(0, 5));
-          const fimIdx = HORARIOS.indexOf(r.hora_fim.slice(0, 5));
-          for (let i = inicioIdx; i < (fimIdx === -1 ? HORARIOS.length : fimIdx); i++) {
-            slotsOcupados.add(HORARIOS[i]);
-          }
-        }
-        setBloqueados([...slotsOcupados]);
+        setBloqueados(blocosOcupados(ocupadas ?? []));
         setRange(null);
       });
   }, [salaId, data, setRange]);
@@ -302,6 +300,7 @@ export default function ClientePage() {
                 value={range}
                 onChange={setRange}
                 minimoHoras={planoAtivo?.horas_minimas ?? 1}
+                stepMin={PASSO_RESERVA_MIN}
               />
               <p className="mt-2 text-xs text-muted-foreground">
                 Toque em um horário para iniciar e em outro para concluir a

@@ -15,6 +15,8 @@ interface TimeRangeSelectProps {
   value: [string, string] | null;
   onChange: (value: [string, string] | null) => void;
   minimoHoras?: number;
+  /** Tamanho do bloco entre os horários (minutos). */
+  stepMin?: number;
 }
 
 function addMinutes(time: string, min: number) {
@@ -33,6 +35,7 @@ export function TimeRangeSelect({
   value,
   onChange,
   minimoHoras = 1,
+  stepMin = 30,
 }: TimeRangeSelectProps) {
   const blockedSet = new Set(blocked);
   const inicio = value?.[0] ?? null;
@@ -46,7 +49,7 @@ export function TimeRangeSelect({
     const startIdx = slots.indexOf(inicio);
     let passouOcupado = false;
     for (let i = startIdx + 1; i <= slots.length; i++) {
-      const valor = slots[i] ?? addMinutes(slots[slots.length - 1], 30);
+      const valor = slots[i] ?? addMinutes(slots[slots.length - 1], stepMin);
       fimOpcoes.push({ valor, desabilitado: passouOcupado });
       if (i < slots.length && blockedSet.has(slots[i])) passouOcupado = true;
     }

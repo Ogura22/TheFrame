@@ -38,7 +38,13 @@ import { WeekView } from "@/components/agenda/week-view";
 import { MonthView } from "@/components/agenda/month-view";
 import { ViewSwitcher } from "@/components/agenda/view-switcher";
 import { toISODate, type EventoAgenda, type ModoVisaoAgenda } from "@/lib/agenda-types";
-import { formatCurrency, formatDuracao, gerarSlots } from "@/lib/mock-data";
+import {
+  HORARIOS_RESERVA,
+  PASSO_RESERVA_MIN,
+  blocosOcupados,
+  formatCurrency,
+  formatDuracao,
+} from "@/lib/mock-data";
 import type { MetodoPagamento, PlanoDb, ReservaDb, StatusReservaDb } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
 import { useEspaco } from "@/lib/espaco-context";
@@ -47,7 +53,7 @@ import { calcularReserva, centavos } from "@/lib/precos";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-const HORARIOS = gerarSlots("07:00", "24:00", 30);
+const HORARIOS = HORARIOS_RESERVA;
 
 type ReservaView = ReservaDb & { sala_nome: string };
 
@@ -197,15 +203,7 @@ export default function MinhasReservasPage() {
         p_ignorar_reserva: reagendando.id,
       })
       .then(({ data: ocupadas }: { data: { hora_inicio: string; hora_fim: string }[] | null }) => {
-        const slots = new Set<string>();
-        for (const r of ocupadas ?? []) {
-          const inicioIdx = HORARIOS.indexOf(r.hora_inicio.slice(0, 5));
-          const fimIdx = HORARIOS.indexOf(r.hora_fim.slice(0, 5));
-          for (let i = inicioIdx; i < (fimIdx === -1 ? HORARIOS.length : fimIdx); i++) {
-            slots.add(HORARIOS[i]);
-          }
-        }
-        setBloqueados([...slots]);
+        setBloqueados(blocosOcupados(ocupadas ?? []));
       });
   }, [reagendando, novaData]);
 
@@ -272,7 +270,12 @@ export default function MinhasReservasPage() {
     setErroReagendamento(null);
     setReagendando(r);
     setNovaData(new Date(`${r.dia}T00:00:00`));
-    setNovoRange([r.hora_inicio.slice(0, 5), r.hora_fim.slice(0, 5)]);
+    // Reservas antigas em :30 não cabem nos blocos de 1 h: começa sem horário.
+    const ini = r.hora_inicio.slice(0, 5);
+    const fim = r.hora_fim.slice(0, 5);
+    setNovoRange(
+      HORARIOS.includes(ini) && (HORARIOS.includes(fim) || fim === "24:00") ? [ini, fim] : null
+    );
   }
 
   async function confirmarReagendamento() {
@@ -632,6 +635,7 @@ export default function MinhasReservasPage() {
                 value={novoRange}
                 onChange={setNovoRange}
                 minimoHoras={planoAtivo?.horas_minimas ?? 1}
+                stepMin={PASSO_RESERVA_MIN}
               />
             </div>
 

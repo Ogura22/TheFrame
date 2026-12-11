@@ -37,6 +37,36 @@ export function gerarSlots(inicio: string, fim: string, passoMin = 30) {
   return slots;
 }
 
+/** Tamanho do bloco de reserva (minutos). Reservas vão de hora em hora. */
+export const PASSO_RESERVA_MIN = 60;
+
+/** Inícios possíveis de uma reserva (07:00 a 23:00, de hora em hora). */
+export const HORARIOS_RESERVA = gerarSlots("07:00", "24:00", PASSO_RESERVA_MIN);
+
+/** Fins possíveis de uma reserva (08:00 a 24:00). */
+export const FINS_RESERVA = [...HORARIOS_RESERVA.slice(1), "24:00"];
+
+function emMinutos(hora: string) {
+  const [h, m] = hora.slice(0, 5).split(":").map(Number);
+  return h * 60 + m;
+}
+
+/**
+ * Blocos de HORARIOS_RESERVA que ficam ocupados pelas reservas informadas.
+ * Usa sobreposição (não igualdade), então reservas antigas em :30 também
+ * bloqueiam o bloco de 1 h em que caem.
+ */
+export function blocosOcupados(ocupadas: { hora_inicio: string; hora_fim: string }[]) {
+  return HORARIOS_RESERVA.filter((bloco) => {
+    const ini = emMinutos(bloco);
+    const fim = ini + PASSO_RESERVA_MIN;
+    return ocupadas.some((r) => {
+      const rFim = r.hora_fim.startsWith("00:00") ? 24 * 60 : emMinutos(r.hora_fim);
+      return emMinutos(r.hora_inicio) < fim && rFim > ini;
+    });
+  });
+}
+
 export const reservas: Reserva[] = [
   {
     id: "r1",
