@@ -1,18 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Link2, List, Upload, FileText } from "lucide-react";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
-import { AgendaCalendar } from "@/components/agenda-calendar";
+import { Upload, FileText } from "lucide-react";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
+import { NOMES_SECAO, PainelNav, type SecaoPainel } from "@/components/espaco/painel-nav";
 import { WeekView } from "@/components/agenda/week-view";
 import { MonthView } from "@/components/agenda/month-view";
-import { ViewSwitcher } from "@/components/agenda/view-switcher";
-import type { EventoAgenda, ModoVisaoAgenda } from "@/lib/agenda-types";
+import { AgendaAnfitriao, type VisaoAgenda } from "@/components/agenda/agenda-anfitriao";
+import type { EventoAgenda } from "@/lib/agenda-types";
 import { StockManager } from "@/components/stock-manager";
 import { ClientesTab } from "@/components/espaco/clientes-tab";
 import { SalasTab } from "@/components/espaco/salas-tab";
@@ -22,7 +17,6 @@ import { PoliticaTab } from "@/components/espaco/politica-tab";
 import { NotificacoesTab } from "@/components/espaco/notificacoes-tab";
 import { PlanosTab } from "@/components/espaco/planos-tab";
 import { EstornosCard } from "@/components/espaco/estornos-card";
-import { cn } from "@/lib/utils";
 import {
   Card,
   CardContent,
@@ -55,9 +49,17 @@ import { createClient } from "@/lib/supabase/client";
 type ReservaView = ReservaDb & {
   sala: string;
   dr: string;
+  celular: string | null;
+  especialidade: string | null;
   materiais: string[];
   valorItens: number;
 };
+
+/** Link do WhatsApp para o celular do cliente (assume Brasil se vier sem DDI). */
+function linkWhatsApp(celular: string) {
+  const d = celular.replace(/\D/g, "");
+  return `https://wa.me/${d.length <= 11 ? `55${d}` : d}`;
+}
 
 /**
  * Entra no financeiro: reserva paga e não cancelada, ou cancelada pelo
@@ -98,10 +100,11 @@ export default function EspacoPage() {
   const [carregandoSalas, setCarregandoSalas] = useState(true);
   const [carregandoReservas, setCarregandoReservas] = useState(true);
   const [selecionada, setSelecionada] = useState<ReservaView | null>(null);
-  const [visao, setVisao] = useState<"lista" | ModoVisaoAgenda>("dia");
+  const [visao, setVisao] = useState<VisaoAgenda>("dia");
   const [diaCalendario, setDiaCalendario] = useState(new Date());
   const [termosModeloOpen, setTermosModeloOpen] = useState(false);
-  const [linkCopiado, setLinkCopiado] = useState(false);
+  const [secao, setSecao] = useState<SecaoPainel>("agenda");
+  const [naoLidas, setNaoLidas] = useState(0);
   const [arquivoTermos, setArquivoTermos] = useState<string | null>(null);
 
   useEffect(() => {
@@ -121,14 +124,14 @@ export default function EspacoPage() {
       const { data } = await supabase
         .from("reservas")
         .select(
-          "*, salas(nome), perfis:cliente_id(nome), reserva_itens(quantidade, preco_unitario, itens(nome))"
+          "*, salas(nome), perfis:cliente_id(nome, celular, especialidade), reserva_itens(quantidade, preco_unitario, itens(nome))"
         )
         .eq("espaco_id", espacoId)
         .order("dia", { ascending: false });
 
       type Linha = ReservaDb & {
         salas: { nome: string } | null;
-        perfis: { nome: string } | null;
+        perfis: { nome: string; celular: string | null; especialidade: string | null } | null;
         reserva_itens: (Pick<ReservaItemDb, "quantidade" | "preco_unitario"> & {
           itens: Pick<ItemDb, "nome"> | null;
         })[];
@@ -145,6 +148,8 @@ export default function EspacoPage() {
           ...r,
           sala: r.salas?.nome ?? "Sala",
           dr: r.perfis?.nome ?? "Cliente",
+          celular: r.perfis?.celular ?? null,
+          especialidade: r.perfis?.especialidade ?? null,
           materiais: r.reserva_itens.map(
             (ri) => `${ri.itens?.nome ?? "Item"} (x${ri.quantidade})`
           ),
@@ -156,6 +161,16 @@ export default function EspacoPage() {
 
     carregar();
   }, [espacoId]);
+
+  // Contador do sino: atualiza ao trocar de seção (ex.: depois de ler na aba).
+  useEffect(() => {
+    createClient()
+      .from("notificacoes")
+      .select("id", { count: "exact", head: true })
+      .eq("espaco_id", espacoId)
+      .eq("lida", false)
+      .then(({ count }) => setNaoLidas(count ?? 0));
+  }, [espacoId, secao]);
 
   async function criarSala(dados: { nome: string; capacidade: number; valor_hora: number }) {
     const supabase = createClient();
@@ -199,115 +214,43 @@ export default function EspacoPage() {
   const pendentes = reservas.filter((r) => !r.pago && r.status !== "cancelada");
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-          {espacoNome}
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Painel da administração do espaço
-        </p>
-      </div>
-
-      <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border bg-card px-4 py-3 text-sm">
-        <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-foreground">
-          <Link2 className="size-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="font-medium">Link de cadastro para seus clientes</p>
-          <p className="text-xs text-muted-foreground">
-            Quem se cadastrar por este link fica vinculado ao seu espaço e já
-            pode reservar suas salas.
+    <div className="md:pl-[72px]">
+      <PainelNav
+        secao={secao}
+        onSecao={setSecao}
+        naoLidas={naoLidas}
+        espacoId={espacoId}
+        espacoNome={espacoNome}
+      />
+    <div className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 md:pb-12 md:pt-8 lg:px-10">
+      {secao !== "agenda" && (
+        <div className="mb-6">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#C2410C]">
+            {espacoNome}
           </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight sm:text-[28px]">
+            {NOMES_SECAO[secao]}
+          </h1>
         </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={async () => {
-            const url = `${window.location.origin}/cadastro/cliente?espaco=${espacoId}`;
-            await navigator.clipboard?.writeText(url).catch(() => null);
-            setLinkCopiado(true);
-            setTimeout(() => setLinkCopiado(false), 2000);
-          }}
-        >
-          {linkCopiado ? "Link copiado" : "Copiar link"}
-        </Button>
-      </div>
+      )}
 
-      <Tabs defaultValue="agenda" className="mt-8">
-        <TabsList className="flex w-full justify-start overflow-x-auto">
-          <TabsTrigger value="agenda">Agenda</TabsTrigger>
-          <TabsTrigger value="salas">Salas</TabsTrigger>
-          <TabsTrigger value="clientes">Clientes</TabsTrigger>
-          <TabsTrigger value="estoque">Estoque</TabsTrigger>
-          <TabsTrigger value="planos">Planos</TabsTrigger>
-          <TabsTrigger value="politica">Política</TabsTrigger>
-          <TabsTrigger value="notificacoes">Notificações</TabsTrigger>
-          <TabsTrigger value="contrato">Contrato</TabsTrigger>
-          <TabsTrigger value="financeiro">Financeiro</TabsTrigger>
-          <TabsTrigger value="marca">Marca</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="agenda" className="mt-4">
+      <Tabs value={secao} onValueChange={(v) => setSecao(v as SecaoPainel)}>
+        <TabsContent value="agenda">
+          {carregandoReservas || carregandoSalas ? (
+            <p className="py-10 text-center text-sm text-muted-foreground">Carregando...</p>
+          ) : (
+            <AgendaAnfitriao
+              data={diaCalendario}
+              onDataChange={setDiaCalendario}
+              visao={visao}
+              onVisaoChange={setVisao}
+              reservas={reservas}
+              salas={salas}
+              onSelect={(id) => setSelecionada(reservas.find((x) => x.id === id) ?? null)}
+              outrasVisoes={
           <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0">
-              <div>
-                <CardTitle className="text-base">
-                  Reservas das salas
-                </CardTitle>
-                <CardDescription>
-                  Clique em uma reserva para ver materiais solicitados.
-                </CardDescription>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <ViewSwitcher
-                  modo={visao === "lista" ? "dia" : visao}
-                  onChange={setVisao}
-                />
-                <button
-                  onClick={() => setVisao("lista")}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-medium transition-colors",
-                    visao === "lista"
-                      ? "bg-card text-foreground shadow-sm ring-1 ring-foreground/10"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  <List className="size-3.5" />
-                  Lista
-                </button>
-              </div>
-            </CardHeader>
             <CardContent>
-              {carregandoReservas && (
-                <p className="py-6 text-center text-sm text-muted-foreground">
-                  Carregando...
-                </p>
-              )}
-              {!carregandoReservas && visao === "dia" && (
-                <AgendaCalendar
-                  date={diaCalendario}
-                  onDateChange={setDiaCalendario}
-                  salas={salas}
-                  reservas={reservas.map((r) => ({
-                    id: r.id,
-                    dr: r.dr,
-                    especialidade: "",
-                    sala: r.sala,
-                    dia: r.dia,
-                    horaInicio: r.hora_inicio.slice(0, 5),
-                    horaFim: r.hora_fim.slice(0, 5),
-                    valor: r.valor,
-                    status: r.status,
-                    pago: r.pago,
-                    materiais: r.materiais,
-                  }))}
-                  onSelect={(r) =>
-                    setSelecionada(reservas.find((x) => x.id === r.id) ?? null)
-                  }
-                />
-              )}
-              {!carregandoReservas && (visao === "semana" || visao === "mes") && (
+              {(visao === "semana" || visao === "mes") && (
                 <>
                   {visao === "semana" ? (
                     <WeekView
@@ -334,7 +277,7 @@ export default function EspacoPage() {
                   )}
                 </>
               )}
-              {!carregandoReservas && visao === "lista" && (
+              {visao === "lista" && (
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -374,13 +317,16 @@ export default function EspacoPage() {
                   </TableBody>
                 </Table>
               )}
-              {!carregandoReservas && reservas.length === 0 && (
+              {reservas.length === 0 && (
                 <p className="py-6 text-center text-sm text-muted-foreground">
                   Nenhuma reserva ainda.
                 </p>
               )}
             </CardContent>
           </Card>
+              }
+            />
+          )}
         </TabsContent>
 
         <TabsContent value="salas" className="mt-4">
@@ -563,26 +509,61 @@ export default function EspacoPage() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{selecionada?.dr}</DialogTitle>
-            <DialogDescription>
-              {selecionada?.sala} · {selecionada?.hora_inicio.slice(0, 5)}–
-              {selecionada?.hora_fim.slice(0, 5)}
-            </DialogDescription>
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <DialogTitle>{selecionada?.dr}</DialogTitle>
+                <DialogDescription>
+                  {selecionada?.especialidade || "Cliente"}
+                </DialogDescription>
+              </div>
+              {selecionada && selecionada.status !== "cancelada" && (
+                <Badge variant={selecionada.pago ? "default" : "secondary"}>
+                  {selecionada.pago ? "Pago" : "Aguardando pagamento"}
+                </Badge>
+              )}
+              {selecionada?.status === "cancelada" && <StatusBadge status="cancelada" />}
+            </div>
           </DialogHeader>
-          <div className="text-sm">
-            <p className="font-medium">Materiais solicitados</p>
-            {selecionada?.materiais.length ? (
-              <ul className="mt-2 list-inside list-disc text-muted-foreground">
-                {selecionada.materiais.map((m) => (
-                  <li key={m}>{m}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-2 text-muted-foreground">
-                Nenhum material solicitado.
-              </p>
-            )}
-          </div>
+          {selecionada && (
+            <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-4 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Sala</p>
+                <p className="mt-0.5 font-medium">{selecionada.sala}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Quando</p>
+                <p className="mt-0.5 font-medium">
+                  {new Date(`${selecionada.dia}T00:00:00`).toLocaleDateString("pt-BR", {
+                    day: "2-digit",
+                    month: "2-digit",
+                  })}{" "}
+                  · {selecionada.hora_inicio.slice(0, 5)}–{selecionada.hora_fim.slice(0, 5)}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Itens</p>
+                <p className="mt-0.5 font-medium">
+                  {selecionada.materiais.length ? selecionada.materiais.join(", ") : "Nenhum"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Valor do espaço</p>
+                <p className="mt-0.5 font-medium">
+                  {formatCurrency(selecionada.valor + selecionada.valorItens)}
+                </p>
+              </div>
+            </div>
+          )}
+          {selecionada?.celular && (
+            <Button
+              className="w-full"
+              render={
+                <a href={linkWhatsApp(selecionada.celular)} target="_blank" rel="noopener noreferrer" />
+              }
+            >
+              Falar no WhatsApp
+            </Button>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -600,6 +581,7 @@ export default function EspacoPage() {
           </pre>
         </DialogContent>
       </Dialog>
+    </div>
     </div>
   );
 }

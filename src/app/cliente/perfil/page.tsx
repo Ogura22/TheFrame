@@ -24,6 +24,7 @@ import { PlanosConteudo } from "@/components/planos-conteudo";
 import { createClient } from "@/lib/supabase/client";
 import { enviarRedefinicaoSenha } from "@/lib/reset-password";
 import type { PerfilDb } from "@/lib/db-types";
+import { cpfValido, formatarCpf, somenteDigitosCpf } from "@/lib/cpf";
 
 const PLACEHOLDER_FOTO = "https://picsum.photos/seed/sem-foto/200/200";
 
@@ -34,7 +35,19 @@ export default function PerfilPage() {
   const [salvo, setSalvo] = useState(false);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetEnviado, setResetEnviado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [cpfDigitado, setCpfDigitado] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const cpfEditavel = !!perfil && !perfil.cpf;
+  const incompleto =
+    !!perfil &&
+    [
+      perfil.especialidade,
+      perfil.registro_profissional,
+      perfil.endereco_cobranca,
+      perfil.celular,
+      perfil.cpf,
+    ].some((c) => !c?.trim());
 
   useEffect(() => {
     const supabase = createClient();
@@ -52,19 +65,47 @@ export default function PerfilPage() {
 
   async function salvar() {
     if (!perfil) return;
+    setErro(null);
+    const campos = [
+      perfil.nome,
+      perfil.especialidade,
+      perfil.registro_profissional,
+      perfil.endereco_cobranca,
+      perfil.celular,
+    ];
+    if (campos.some((c) => !c?.trim()) || (cpfEditavel && !cpfDigitado)) {
+      setErro("Todos os campos são obrigatórios.");
+      return;
+    }
+    const cpfNovo = cpfEditavel ? somenteDigitosCpf(cpfDigitado) : null;
+    if (cpfNovo !== null && !cpfValido(cpfNovo)) {
+      setErro("CPF inválido. Confira os números.");
+      return;
+    }
+
     setSalvando(true);
     const supabase = createClient();
-    await supabase
+    const { error } = await supabase
       .from("perfis")
       .update({
-        nome: perfil.nome,
-        especialidade: perfil.especialidade,
-        registro_profissional: perfil.registro_profissional,
-        endereco_cobranca: perfil.endereco_cobranca,
-        celular: perfil.celular,
+        nome: perfil.nome.trim(),
+        especialidade: perfil.especialidade!.trim(),
+        registro_profissional: perfil.registro_profissional!.trim(),
+        endereco_cobranca: perfil.endereco_cobranca!.trim(),
+        celular: perfil.celular!.trim(),
+        // O CPF só pode ser informado uma vez (o banco não deixa trocar depois).
+        ...(cpfNovo ? { cpf: cpfNovo } : {}),
       })
       .eq("id", perfil.id);
     setSalvando(false);
+    if (error) {
+      setErro("Não foi possível salvar. Tente novamente.");
+      return;
+    }
+    if (cpfNovo) {
+      setPerfil({ ...perfil, cpf: cpfNovo });
+      setCpfDigitado("");
+    }
     setSalvo(true);
   }
 
@@ -112,6 +153,11 @@ export default function PerfilPage() {
         </TabsList>
 
         <TabsContent value="conta" className="mt-5">
+      {incompleto && (
+        <p className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          Seu cadastro está incompleto. Preencha todos os campos abaixo e salve.
+        </p>
+      )}
       <div className="flex items-center gap-4">
         <button
           type="button"
@@ -168,18 +214,33 @@ export default function PerfilPage() {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="cpf">CPF</Label>
-              <Input id="cpf" value={perfil.cpf ?? ""} disabled />
+              {cpfEditavel ? (
+                <Input
+                  id="cpf"
+                  inputMode="numeric"
+                  placeholder="000.000.000-00"
+                  required
+                  value={cpfDigitado}
+                  onChange={(e) => {
+                    setSalvo(false);
+                    setCpfDigitado(formatarCpf(e.target.value));
+                  }}
+                />
+              ) : (
+                <Input id="cpf" value={formatarCpf(perfil.cpf ?? "")} disabled />
+              )}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="registro">Registro profissional (opcional)</Label>
+              <Label htmlFor="registro">Registro profissional</Label>
               <Input
                 id="registro"
+                required
                 value={perfil.registro_profissional ?? ""}
                 onChange={(e) => {
                   setSalvo(false);
                   setPerfil({ ...perfil, registro_profissional: e.target.value });
                 }}
-                placeholder="Ex: número de registro, se tiver"
+                placeholder="Ex: CRP 06/123456"
               />
             </div>
           </div>
@@ -221,10 +282,11 @@ export default function PerfilPage() {
         <Button variant="outline" onClick={() => setResetOpen(true)}>
           Redefinir senha
         </Button>
-        {salvo && (
+        {salvo && !erro && (
           <span className="text-sm text-muted-foreground">Alterações salvas.</span>
         )}
       </div>
+      {erro && <p className="mt-2 text-sm text-destructive">{erro}</p>}
 
       <Dialog
         open={resetOpen}

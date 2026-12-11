@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { LogOut } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ function iniciais(nome: string) {
 }
 
 export function TopNav() {
+  const pathname = usePathname();
   const [nome, setNome] = useState<string | null>(null);
   const [email, setEmail] = useState<string | null>(null);
   const [tipo, setTipo] = useState<string | null>(null);
@@ -109,6 +111,10 @@ export function TopNav() {
       window.location.href = "/login";
     }, 2000);
   }
+
+  // O painel do anfitrião tem o próprio menu (lateral / barra inferior). Só
+  // anfitrião e recepção chegam a /espaco (o layout redireciona os demais).
+  if (pathname?.startsWith("/espaco")) return null;
 
   return (
     <header className="sticky top-0 z-20 border-b border-border/60 bg-background/80 backdrop-blur-xl">

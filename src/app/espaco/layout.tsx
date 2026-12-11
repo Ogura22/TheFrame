@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { EspacoProvider } from "@/lib/espaco-context";
+import { BotaoSair } from "@/components/espaco/painel-nav";
 
 export default async function EspacoLayout({
   children,
@@ -41,6 +42,9 @@ export default async function EspacoLayout({
             ? `O cadastro de ${espaco.nome} não foi aprovado. Fale com o suporte para entender o motivo.`
             : `Recebemos o cadastro de ${espaco.nome}. Assim que for aprovado, você poderá cadastrar salas e horários e receber reservas.`}
         </p>
+        <div className="mt-6">
+          <BotaoSair />
+        </div>
       </div>
     );
   }
