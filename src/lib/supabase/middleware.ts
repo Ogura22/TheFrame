@@ -1,15 +1,19 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-type TipoPerfil = "super_admin" | "clinica_admin" | "recepcao" | "cliente";
+type TipoPerfil = "super_admin" | "anfitriao" | "recepcao" | "cliente";
 
 function homeParaTipo(tipo: TipoPerfil) {
   if (tipo === "super_admin") return "/admin";
-  if (tipo === "clinica_admin" || tipo === "recepcao") return "/clinica";
+  if (tipo === "anfitriao" || tipo === "recepcao") return "/espaco";
   return "/cliente";
 }
 
-const PUBLICAS = ["/login", "/cadastro"];
+const PUBLICAS = ["/", "/login", "/cadastro"];
+
+function ehPublica(pathname: string) {
+  return PUBLICAS.includes(pathname) || pathname.startsWith("/cadastro/");
+}
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -51,7 +55,7 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  const ehRotaPublica = PUBLICAS.includes(pathname);
+  const ehRotaPublica = ehPublica(pathname);
 
   if (!user) {
     if (ehRotaPublica) return supabaseResponse;
@@ -66,10 +70,15 @@ export async function updateSession(request: NextRequest) {
     .eq("id", user.id)
     .single();
 
-  const tipo = (perfil?.tipo as TipoPerfil) ?? "cliente";
+  // Sem perfil (trigger não rodou, RLS ou conta antiga): não adivinhar o tipo,
+  // senão o proxy e o layout se redirecionam um ao outro em loop. Deixa passar
+  // e o layout de cada área mostra a mensagem.
+  if (!perfil) return supabaseResponse;
+
+  const tipo = perfil.tipo as TipoPerfil;
   const home = homeParaTipo(tipo);
 
-  if (pathname === "/" || ehRotaPublica) {
+  if (ehRotaPublica) {
     const url = request.nextUrl.clone();
     url.pathname = home;
     return NextResponse.redirect(url);
@@ -77,13 +86,13 @@ export async function updateSession(request: NextRequest) {
 
   const areaPermitida =
     (pathname.startsWith("/cliente") && tipo === "cliente") ||
-    (pathname.startsWith("/clinica") &&
-      ["clinica_admin", "recepcao", "super_admin"].includes(tipo)) ||
+    (pathname.startsWith("/espaco") &&
+      ["anfitriao", "recepcao", "super_admin"].includes(tipo)) ||
     (pathname.startsWith("/admin") && tipo === "super_admin");
 
   if (
     (pathname.startsWith("/cliente") ||
-      pathname.startsWith("/clinica") ||
+      pathname.startsWith("/espaco") ||
       pathname.startsWith("/admin")) &&
     !areaPermitida
   ) {

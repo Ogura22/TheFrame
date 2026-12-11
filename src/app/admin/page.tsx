@@ -26,8 +26,9 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { formatCurrency } from "@/lib/mock-data";
-import type { ClinicaDb, ReservaDb, SalaDb } from "@/lib/db-types";
+import type { EspacoDb, ReservaDb, SalaDb } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
+import { definirAprovacaoEspaco } from "./espacos/actions";
 
 function horasEntre(a: string, b: string) {
   const [h1, m1] = a.split(":").map(Number);
@@ -36,7 +37,7 @@ function horasEntre(a: string, b: string) {
 }
 
 export default function AdminPage() {
-  const [clinicas, setClinicas] = useState<ClinicaDb[]>([]);
+  const [espacos, setEspacos] = useState<EspacoDb[]>([]);
   const [salas, setSalas] = useState<SalaDb[]>([]);
   const [reservas, setReservas] = useState<ReservaDb[]>([]);
   const [carregando, setCarregando] = useState(true);
@@ -44,24 +45,37 @@ export default function AdminPage() {
   useEffect(() => {
     const supabase = createClient();
     Promise.all([
-      supabase.from("clinicas").select("*").order("created_at"),
+      supabase.from("espacos").select("*").order("created_at"),
       supabase.from("salas").select("*"),
       supabase.from("reservas").select("*").neq("status", "cancelada"),
-    ]).then(([clinicasRes, salasRes, reservasRes]) => {
-      setClinicas(clinicasRes.data ?? []);
+    ]).then(([espacosRes, salasRes, reservasRes]) => {
+      setEspacos(espacosRes.data ?? []);
       setSalas(salasRes.data ?? []);
       setReservas(reservasRes.data ?? []);
       setCarregando(false);
     });
   }, []);
 
-  function resumoClinica(clinicaId: string) {
-    const doClinica = reservas.filter((r) => r.clinica_id === clinicaId);
-    const horas = doClinica.reduce(
+  const [atualizando, setAtualizando] = useState<string | null>(null);
+
+  async function aprovar(id: string, aprovacao: "aprovado" | "rejeitado") {
+    setAtualizando(id);
+    const res = await definirAprovacaoEspaco(id, aprovacao);
+    setAtualizando(null);
+    if (res.ok) {
+      setEspacos((lista) =>
+        lista.map((e) => (e.id === id ? { ...e, aprovacao } : e))
+      );
+    }
+  }
+
+  function resumoEspaco(espacoId: string) {
+    const doEspaco = reservas.filter((r) => r.espaco_id === espacoId);
+    const horas = doEspaco.reduce(
       (acc, r) => acc + horasEntre(r.hora_inicio.slice(0, 5), r.hora_fim.slice(0, 5)),
       0
     );
-    const faturamentoBruto = doClinica.reduce((acc, r) => acc + r.valor, 0);
+    const faturamentoBruto = doEspaco.reduce((acc, r) => acc + r.valor, 0);
     return { horas, faturamentoBruto, comissao: faturamentoBruto * 0.08 };
   }
 
@@ -73,33 +87,35 @@ export default function AdminPage() {
   );
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10">
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">
           Administração do sistema
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Visão consolidada de todas as clínicas na plataforma
+          Visão consolidada de todos os espaços na plataforma
         </p>
       </div>
 
-      <Tabs defaultValue="clinicas" className="mt-8">
+      <Tabs defaultValue="espacos" className="mt-8">
         <TabsList>
-          <TabsTrigger value="clinicas">Clínicas</TabsTrigger>
+          <TabsTrigger value="espacos">Espaços</TabsTrigger>
           <TabsTrigger value="financeiro">Financeiro</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="clinicas" className="mt-4">
+        <TabsContent value="espacos" className="mt-4">
           <Card>
-            <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0">
               <div>
-                <CardTitle className="text-base">Clínicas cadastradas</CardTitle>
+                <CardTitle className="text-base">Espaços cadastrados</CardTitle>
                 <CardDescription>
-                  {clinicas.length} clínica(s) ativas na plataforma
+                  {espacos.filter((e) => e.aprovacao === "aprovado").length} ativo(s) na plataforma
+                  {espacos.some((e) => e.aprovacao === "pendente") &&
+                    ` · ${espacos.filter((e) => e.aprovacao === "pendente").length} aguardando aprovação`}
                 </CardDescription>
               </div>
-              <Button size="sm" render={<Link href="/admin/clinicas/nova" />}>
-                Nova clínica
+              <Button size="sm" render={<Link href="/admin/espacos/nova" />}>
+                Novo espaço
               </Button>
             </CardHeader>
             <CardContent>
@@ -108,33 +124,47 @@ export default function AdminPage() {
                   Carregando...
                 </p>
               )}
-              {!carregando && clinicas.length === 0 && (
+              {!carregando && espacos.length === 0 && (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  Nenhuma clínica cadastrada ainda.
+                  Nenhum espaço cadastrado ainda.
                 </p>
               )}
-              {!carregando && clinicas.length > 0 && (
+              {!carregando && espacos.length > 0 && (
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Clínica</TableHead>
-                      <TableHead>CNPJ</TableHead>
+                      <TableHead>Espaço</TableHead>
+                      <TableHead>Documento</TableHead>
                       <TableHead>Cidade</TableHead>
                       <TableHead>Salas</TableHead>
+                      <TableHead>Status</TableHead>
                       <TableHead>Checkout</TableHead>
                       <TableHead />
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {clinicas.map((c) => (
+                    {espacos.map((c) => (
                       <TableRow key={c.id}>
                         <TableCell className="font-medium">{c.nome}</TableCell>
                         <TableCell className="text-muted-foreground">
-                          {c.cnpj}
+                          {c.documento}
                         </TableCell>
                         <TableCell>{c.cidade}</TableCell>
                         <TableCell>
-                          {salas.filter((s) => s.clinica_id === c.id).length}
+                          {salas.filter((s) => s.espaco_id === c.id).length}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              c.aprovacao === "aprovado"
+                                ? "default"
+                                : c.aprovacao === "pendente"
+                                  ? "secondary"
+                                  : "destructive"
+                            }
+                          >
+                            {c.aprovacao}
+                          </Badge>
                         </TableCell>
                         <TableCell>
                           <Badge
@@ -145,11 +175,30 @@ export default function AdminPage() {
                             {c.checkout === "automatico" ? "automático" : "com confirmação"}
                           </Badge>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="space-x-2 whitespace-nowrap">
+                          {c.aprovacao === "pendente" && (
+                            <>
+                              <Button
+                                size="sm"
+                                disabled={atualizando === c.id}
+                                onClick={() => aprovar(c.id, "aprovado")}
+                              >
+                                Aprovar
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                disabled={atualizando === c.id}
+                                onClick={() => aprovar(c.id, "rejeitado")}
+                              >
+                                Rejeitar
+                              </Button>
+                            </>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
-                            render={<Link href={`/admin/clinicas/${c.id}`} />}
+                            render={<Link href={`/admin/espacos/${c.id}`} />}
                           >
                             Editar
                           </Button>
@@ -191,7 +240,7 @@ export default function AdminPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Retorno por clínica</CardTitle>
+              <CardTitle className="text-base">Retorno por espaço</CardTitle>
               <CardDescription>
                 Filtros de dia, semana, mês e período customizado entram no V2.
               </CardDescription>
@@ -200,15 +249,15 @@ export default function AdminPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Clínica</TableHead>
+                    <TableHead>Espaço</TableHead>
                     <TableHead>Horas locadas</TableHead>
                     <TableHead>Faturamento bruto</TableHead>
                     <TableHead>Comissão plataforma</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {clinicas.map((c) => {
-                    const r = resumoClinica(c.id);
+                  {espacos.map((c) => {
+                    const r = resumoEspaco(c.id);
                     return (
                       <TableRow key={c.id}>
                         <TableCell className="font-medium">{c.nome}</TableCell>

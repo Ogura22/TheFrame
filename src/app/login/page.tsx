@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { createClient } from "@/lib/supabase/client";
 import { enviarRedefinicaoSenha } from "@/lib/reset-password";
+import { AuthShell, LinkDestaque } from "@/components/auth-shell";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -60,13 +60,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[70vh] max-w-sm flex-col justify-center px-4">
-      <h1 className="text-2xl font-semibold tracking-tight">Entrar</h1>
-      <p className="mt-1 text-sm text-muted-foreground">
-        The Frame Coworking
-      </p>
-
-      <Card className="mt-6">
+    <AuthShell
+      titulo="Entrar"
+      subtitulo="Acesse sua conta do The Frame."
+      rodape={
+        <>
+          Não tem conta? <LinkDestaque href="/cadastro">Cadastre-se</LinkDestaque>
+        </>
+      }
+    >
+      <Card>
         <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
@@ -112,13 +115,6 @@ export default function LoginPage() {
         </CardContent>
       </Card>
 
-      <p className="mt-4 text-center text-sm text-muted-foreground">
-        Não tem conta?{" "}
-        <Link href="/cadastro" className="font-medium text-foreground underline underline-offset-2">
-          Cadastre-se
-        </Link>
-      </p>
-
       <Dialog open={esqueciOpen} onOpenChange={setEsqueciOpen}>
         <DialogContent>
           <DialogHeader>
@@ -151,6 +147,6 @@ export default function LoginPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </AuthShell>
   );
 }
