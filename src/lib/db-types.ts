@@ -88,6 +88,11 @@ export interface ReservaDb {
   cancelada_em: string | null;
   valor_estorno: number | null;
   estorno_realizado_em: string | null;
+  /** Quem cancelou pelo app; nulo em cancelamentos automáticos. */
+  cancelada_por: "cliente" | "anfitriao" | null;
+  /** Horário reservado pelo próprio anfitrião, sem custo. */
+  uso_interno: boolean;
+  titulo: string | null;
   created_at: string;
 }
 

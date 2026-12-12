@@ -17,6 +17,7 @@ import { PoliticaTab } from "@/components/espaco/politica-tab";
 import { NotificacoesTab } from "@/components/espaco/notificacoes-tab";
 import { PlanosTab } from "@/components/espaco/planos-tab";
 import { EstornosCard } from "@/components/espaco/estornos-card";
+import { ReservaInternaDialog } from "@/components/espaco/reserva-interna-dialog";
 import {
   Card,
   CardContent,
@@ -68,7 +69,7 @@ function linkWhatsApp(celular: string) {
  * passou para a reserva nova) ou pagas depois de o horário ser ocupado.
  */
 function contaNoFinanceiro(r: ReservaDb) {
-  return r.pago && (r.status !== "cancelada" || !!r.cancelada_em);
+  return !r.uso_interno && r.pago && (r.status !== "cancelada" || !!r.cancelada_em);
 }
 
 function reservasParaEventos(reservas: ReservaView[]): EventoAgenda[] {
@@ -80,7 +81,14 @@ function reservasParaEventos(reservas: ReservaView[]): EventoAgenda[] {
     titulo: r.dr,
     subtitulo: r.sala,
     status: r.status,
+    interno: r.uso_interno,
   }));
+}
+
+/** Nome mostrado na agenda: cliente, ou a descrição do uso interno. */
+function nomeNaAgenda(r: ReservaDb, nomeCliente: string | undefined) {
+  if (r.uso_interno) return r.titulo || "Uso interno";
+  return nomeCliente ?? "Cliente";
 }
 
 function StatusBadge({ status }: { status: ReservaDb["status"] }) {
@@ -106,6 +114,65 @@ export default function EspacoPage() {
   const [secao, setSecao] = useState<SecaoPainel>("agenda");
   const [naoLidas, setNaoLidas] = useState(0);
   const [arquivoTermos, setArquivoTermos] = useState<string | null>(null);
+  const [reservandoInterna, setReservandoInterna] = useState(false);
+  const [confirmandoCancelamento, setConfirmandoCancelamento] = useState(false);
+  const [cancelandoReserva, setCancelandoReserva] = useState(false);
+  const [erroCancelar, setErroCancelar] = useState<string | null>(null);
+
+  function abrirReserva(id: string) {
+    setSelecionada(reservas.find((x) => x.id === id) ?? null);
+    setConfirmandoCancelamento(false);
+    setErroCancelar(null);
+  }
+
+  function adicionarReservaInterna(r: ReservaDb) {
+    setReservas((l) => [
+      {
+        ...r,
+        sala: salas.find((s) => s.id === r.sala_id)?.nome ?? "Sala",
+        dr: nomeNaAgenda(r, undefined),
+        celular: null,
+        especialidade: null,
+        materiais: [],
+        valorItens: 0,
+      },
+      ...l,
+    ]);
+  }
+
+  async function cancelarReserva() {
+    if (!selecionada) return;
+    setCancelandoReserva(true);
+    setErroCancelar(null);
+    const resposta = await fetch("/api/espaco/reservas/cancelar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reservaId: selecionada.id }),
+    }).catch(() => null);
+    const corpo = (await resposta?.json().catch(() => null)) as
+      | { canceladaEm?: string; valorEstorno?: number | null; erro?: string }
+      | null;
+    setCancelandoReserva(false);
+    if (!resposta?.ok || !corpo?.canceladaEm) {
+      setErroCancelar(corpo?.erro ?? "Não foi possível cancelar. Tente novamente.");
+      return;
+    }
+    const id = selecionada.id;
+    setReservas((l) =>
+      l.map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status: "cancelada",
+              cancelada_em: corpo.canceladaEm!,
+              cancelada_por: "anfitriao",
+              valor_estorno: corpo.valorEstorno ?? null,
+            }
+          : r
+      )
+    );
+    setSelecionada(null);
+  }
 
   useEffect(() => {
     const supabase = createClient();
@@ -147,8 +214,8 @@ export default function EspacoPage() {
         linhas.map((r) => ({
           ...r,
           sala: r.salas?.nome ?? "Sala",
-          dr: r.perfis?.nome ?? "Cliente",
-          celular: r.perfis?.celular ?? null,
+          dr: nomeNaAgenda(r, r.perfis?.nome),
+          celular: r.uso_interno ? null : (r.perfis?.celular ?? null),
           especialidade: r.perfis?.especialidade ?? null,
           materiais: r.reserva_itens.map(
             (ri) => `${ri.itens?.nome ?? "Item"} (x${ri.quantidade})`
@@ -211,7 +278,9 @@ export default function EspacoPage() {
     .filter((r) => !r.estorno_realizado_em)
     .reduce((acc, r) => acc + (r.valor_estorno ?? 0), 0);
   const netoEspaco = recebido - estornosRealizados - estornosPendentes;
-  const pendentes = reservas.filter((r) => !r.pago && r.status !== "cancelada");
+  const pendentes = reservas.filter(
+    (r) => !r.uso_interno && !r.pago && r.status !== "cancelada"
+  );
 
   return (
     <div className="md:pl-[72px]">
@@ -246,7 +315,8 @@ export default function EspacoPage() {
               onVisaoChange={setVisao}
               reservas={reservas}
               salas={salas}
-              onSelect={(id) => setSelecionada(reservas.find((x) => x.id === id) ?? null)}
+              onSelect={abrirReserva}
+              onReservar={salas.length ? () => setReservandoInterna(true) : undefined}
               outrasVisoes={
           <Card>
             <CardContent>
@@ -257,18 +327,14 @@ export default function EspacoPage() {
                       date={diaCalendario}
                       onDateChange={setDiaCalendario}
                       eventos={reservasParaEventos(reservas)}
-                      onSelect={(id) =>
-                        setSelecionada(reservas.find((x) => x.id === id) ?? null)
-                      }
+                      onSelect={abrirReserva}
                     />
                   ) : (
                     <MonthView
                       date={diaCalendario}
                       onDateChange={setDiaCalendario}
                       eventos={reservasParaEventos(reservas)}
-                      onSelect={(id) =>
-                        setSelecionada(reservas.find((x) => x.id === id) ?? null)
-                      }
+                      onSelect={abrirReserva}
                       onAbrirDia={(d) => {
                         setDiaCalendario(d);
                         setVisao("dia");
@@ -295,7 +361,7 @@ export default function EspacoPage() {
                       <TableRow
                         key={r.id}
                         className="cursor-pointer"
-                        onClick={() => setSelecionada(r)}
+                        onClick={() => abrirReserva(r.id)}
                       >
                         <TableCell className="font-medium">{r.dr}</TableCell>
                         <TableCell className="text-muted-foreground">
@@ -308,7 +374,9 @@ export default function EspacoPage() {
                           {r.hora_inicio.slice(0, 5)}–{r.hora_fim.slice(0, 5)}
                         </TableCell>
                         <TableCell>{formatCurrency(r.valor)}</TableCell>
-                        <TableCell>{r.pago ? "Sim" : "Não"}</TableCell>
+                        <TableCell>
+                          {r.uso_interno ? "Uso interno" : r.pago ? "Sim" : "Não"}
+                        </TableCell>
                         <TableCell>
                           <StatusBadge status={r.status} />
                         </TableCell>
@@ -513,17 +581,37 @@ export default function EspacoPage() {
               <div className="min-w-0 flex-1">
                 <DialogTitle>{selecionada?.dr}</DialogTitle>
                 <DialogDescription>
-                  {selecionada?.especialidade || "Cliente"}
+                  {selecionada?.uso_interno
+                    ? "Uso interno do espaço, sem custo"
+                    : selecionada?.especialidade || "Cliente"}
                 </DialogDescription>
               </div>
               {selecionada && selecionada.status !== "cancelada" && (
-                <Badge variant={selecionada.pago ? "default" : "secondary"}>
-                  {selecionada.pago ? "Pago" : "Aguardando pagamento"}
+                <Badge
+                  variant={selecionada.pago ? "default" : "secondary"}
+                  className={selecionada.uso_interno ? "bg-zinc-200 text-zinc-800" : undefined}
+                >
+                  {selecionada.uso_interno
+                    ? "Uso interno"
+                    : selecionada.pago
+                      ? "Pago"
+                      : "Aguardando pagamento"}
                 </Badge>
               )}
               {selecionada?.status === "cancelada" && <StatusBadge status="cancelada" />}
             </div>
           </DialogHeader>
+          {selecionada?.status === "cancelada" && selecionada.cancelada_por && (
+            <p className="rounded-md bg-red-50 px-3 py-2 text-xs text-red-700">
+              Cancelada {selecionada.cancelada_por === "anfitriao" ? "pelo espaço" : "pelo cliente"}
+              {selecionada.cancelada_em &&
+                ` em ${new Date(selecionada.cancelada_em).toLocaleDateString("pt-BR")}`}
+              {(selecionada.valor_estorno ?? 0) > 0 &&
+                (selecionada.estorno_realizado_em
+                  ? `. Estorno de ${formatCurrency(selecionada.valor_estorno ?? 0)} realizado.`
+                  : `. Estorno de ${formatCurrency(selecionada.valor_estorno ?? 0)} pendente (Financeiro › Estornos).`)}
+            </p>
+          )}
           {selecionada && (
             <div className="grid grid-cols-2 gap-3 rounded-lg border bg-muted/30 p-4 text-sm">
               <div>
@@ -564,8 +652,63 @@ export default function EspacoPage() {
               Falar no WhatsApp
             </Button>
           )}
+          {selecionada && selecionada.status !== "cancelada" && !confirmandoCancelamento && (
+            <Button
+              variant="ghost"
+              className="w-full text-destructive hover:text-destructive"
+              onClick={() => setConfirmandoCancelamento(true)}
+            >
+              {selecionada.uso_interno ? "Liberar horário" : "Cancelar reserva"}
+            </Button>
+          )}
+          {selecionada && selecionada.status !== "cancelada" && confirmandoCancelamento && (
+            <div className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm">
+              <p className="font-medium text-red-800">
+                {selecionada.uso_interno ? "Liberar este horário?" : "Cancelar esta reserva?"}
+              </p>
+              <p className="text-xs text-red-700">
+                {selecionada.uso_interno
+                  ? "O horário volta a ficar disponível para os clientes."
+                  : selecionada.pago
+                    ? `O cliente verá a reserva como cancelada pelo anfitrião, com o aviso para entrar em contato sobre o estorno integral de ${formatCurrency(selecionada.valor + selecionada.valorItens)} (sala e itens). Depois de devolver, marque em Financeiro › Estornos.`
+                    : "O cliente verá a reserva como cancelada pelo anfitrião e a cobrança pendente será cancelada."}
+              </p>
+              {erroCancelar && <p className="text-xs font-medium text-destructive">{erroCancelar}</p>}
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  disabled={cancelandoReserva}
+                  onClick={() => setConfirmandoCancelamento(false)}
+                >
+                  Voltar
+                </Button>
+                <Button
+                  variant="destructive"
+                  className="flex-1"
+                  disabled={cancelandoReserva}
+                  onClick={cancelarReserva}
+                >
+                  {cancelandoReserva
+                    ? "Cancelando..."
+                    : selecionada.uso_interno
+                      ? "Liberar"
+                      : "Confirmar cancelamento"}
+                </Button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
+
+      <ReservaInternaDialog
+        open={reservandoInterna}
+        onOpenChange={setReservandoInterna}
+        salas={salas}
+        reservas={reservas}
+        diaInicial={diaCalendario}
+        onCriada={adicionarReservaInterna}
+      />
 
       <Dialog open={termosModeloOpen} onOpenChange={setTermosModeloOpen}>
         <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-lg">

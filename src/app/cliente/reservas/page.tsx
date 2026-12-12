@@ -65,9 +65,35 @@ interface PreviaCancelamento {
   percentualRetido: number;
 }
 
-/** Cancelada pelo cliente no app (tem estorno calculado pela política). */
-function canceladaPeloCliente(r: ReservaDb) {
+/**
+ * Cancelada pelo app, pelo cliente (estorno pela política) ou pelo anfitrião
+ * (estorno integral). As canceladas automaticamente (falta de pagamento,
+ * reagendamento) não têm cancelada_em.
+ */
+function canceladaPeloApp(r: ReservaDb) {
   return r.status === "cancelada" && !!r.cancelada_em;
+}
+
+function canceladaPeloAnfitriao(r: ReservaDb) {
+  return canceladaPeloApp(r) && r.cancelada_por === "anfitriao";
+}
+
+/** Situação do estorno de uma reserva cancelada pelo app. */
+function textoCancelamento(r: ReservaDb) {
+  const estorno = r.valor_estorno ?? 0;
+  const realizado = r.estorno_realizado_em
+    ? ` realizado em ${new Date(r.estorno_realizado_em).toLocaleDateString("pt-BR")}`
+    : null;
+  if (canceladaPeloAnfitriao(r)) {
+    if (estorno === 0) return "Reserva cancelada pelo anfitrião.";
+    return realizado
+      ? `Reserva cancelada pelo anfitrião. Estorno de ${formatCurrency(estorno)}${realizado}.`
+      : `Reserva cancelada pelo anfitrião. Entre em contato com o anfitrião para receber o estorno de ${formatCurrency(estorno)}.`;
+  }
+  if (estorno === 0) return "Cancelada fora do prazo, sem estorno pela política do espaço.";
+  return realizado
+    ? `Estorno de ${formatCurrency(estorno)}${realizado} pelo espaço.`
+    : `Estorno de ${formatCurrency(estorno)} pendente: entre em contato com o espaço.`;
 }
 
 /** Reserva criada no checkout que ainda espera o pagamento no Asaas. */
@@ -81,8 +107,19 @@ function horasEntre(a: string, b: string) {
   return (h2 * 60 + m2 - (h1 * 60 + m1)) / 60;
 }
 
-function StatusBadge({ status, aguardandoPgto }: { status: StatusReservaDb; aguardandoPgto?: boolean }) {
+function StatusBadge({
+  status,
+  aguardandoPgto,
+  peloAnfitriao,
+}: {
+  status: StatusReservaDb;
+  aguardandoPgto?: boolean;
+  peloAnfitriao?: boolean;
+}) {
   if (aguardandoPgto) return <Badge variant="secondary">Aguardando pagamento</Badge>;
+  if (status === "cancelada" && peloAnfitriao) {
+    return <Badge variant="destructive">Cancelada pelo anfitrião</Badge>;
+  }
   const map: Record<StatusReservaDb, { label: string; variant: "default" | "secondary" | "destructive" }> = {
     confirmada: { label: "Confirmada", variant: "default" },
     pendente: { label: "Aguardando aprovação", variant: "secondary" },
@@ -209,13 +246,13 @@ export default function MinhasReservasPage() {
 
   const hojeISO = toISODate(new Date());
 
-  // Canceladas pelo cliente continuam em "Próximas" até a data passar, para o
-  // estorno a combinar com o espaço ficar visível.
+  // Canceladas pelo app (cliente ou anfitrião) continuam em "Próximas" até a
+  // data passar, para o estorno a combinar com o espaço ficar visível.
   const proximas = lista
-    .filter((r) => r.dia >= hojeISO && (r.status !== "cancelada" || canceladaPeloCliente(r)))
+    .filter((r) => r.dia >= hojeISO && (r.status !== "cancelada" || canceladaPeloApp(r)))
     .sort((a, b) => a.dia.localeCompare(b.dia));
   const historico = lista
-    .filter((r) => r.dia < hojeISO || (r.status === "cancelada" && !canceladaPeloCliente(r)))
+    .filter((r) => r.dia < hojeISO || (r.status === "cancelada" && !canceladaPeloApp(r)))
     .sort((a, b) => b.dia.localeCompare(a.dia));
 
   const limiteHoras = planoAtivo?.horas_antecedencia_remarcacao ?? politicaGeral ?? null;
@@ -250,6 +287,7 @@ export default function MinhasReservasPage() {
     horaFim: r.hora_fim.slice(0, 5),
     titulo: r.sala_nome,
     status: r.status,
+    canceladaPeloAnfitriao: canceladaPeloAnfitriao(r),
   }));
 
   const doDiaSelecionado = lista
@@ -258,7 +296,14 @@ export default function MinhasReservasPage() {
 
   function selecionarEvento(id: string) {
     const r = lista.find((x) => x.id === id);
-    if (!r || r.dia < hojeISO || r.status === "cancelada") return;
+    if (!r) return;
+    // Cancelada pelo anfitrião: abre o dia para mostrar o aviso do estorno.
+    if (canceladaPeloAnfitriao(r)) {
+      setDiaSelecionado(new Date(`${r.dia}T00:00:00`));
+      setVisao("dia");
+      return;
+    }
+    if (r.dia < hojeISO || r.status === "cancelada") return;
     if (aguardandoPagamento(r)) {
       router.push(`/cliente/pagamento?reserva=${r.id}`);
       return;
@@ -385,14 +430,21 @@ export default function MinhasReservasPage() {
               {r.reagenda_de && !r.pago ? "Diferença do reagendamento: " : ""}
               {formatCurrency(r.valor_total ?? r.valor)} · {r.pago ? "Pago" : "Pagamento pendente"}
             </p>
-            <StatusBadge status={r.status} aguardandoPgto={aguardandoPagamento(r)} />
-            {canceladaPeloCliente(r) && (
-              <p className="text-xs text-muted-foreground">
-                {(r.valor_estorno ?? 0) === 0
-                  ? "Cancelada fora do prazo, sem estorno pela política do espaço."
-                  : r.estorno_realizado_em
-                    ? `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} realizado pelo espaço em ${new Date(r.estorno_realizado_em).toLocaleDateString("pt-BR")}.`
-                    : `Estorno de ${formatCurrency(r.valor_estorno ?? 0)} pendente: entre em contato com o espaço.`}
+            <StatusBadge
+              status={r.status}
+              aguardandoPgto={aguardandoPagamento(r)}
+              peloAnfitriao={canceladaPeloAnfitriao(r)}
+            />
+            {canceladaPeloApp(r) && (
+              <p
+                className={cn(
+                  "text-xs",
+                  canceladaPeloAnfitriao(r) && !r.estorno_realizado_em
+                    ? "rounded-md bg-red-50 px-2 py-1.5 font-medium text-red-700"
+                    : "text-muted-foreground"
+                )}
+              >
+                {textoCancelamento(r)}
               </p>
             )}
           </div>

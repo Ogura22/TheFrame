@@ -37,7 +37,8 @@ function data(iso: string) {
 }
 
 /**
- * Estornos devidos a clientes que cancelaram pelo app. O espaço devolve o
+ * Estornos devidos a clientes: reservas canceladas pelo cliente (segundo a
+ * política) ou pelo próprio espaço (integral). O espaço devolve o
  * valor por fora (Pix, painel do Asaas) e marca aqui; o cliente passa a ver o
  * estorno como realizado em "Minhas reservas".
  */

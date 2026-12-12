@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
   adicionarDias,
+  eventoVisivel,
   inicioGradeMes,
   toISODate,
   type EventoAgenda,
@@ -74,7 +75,7 @@ export function MonthView({
           const iso = toISODate(d);
           const doMes = d.getMonth() === mesAtual;
           const eventosDoDia = eventos
-            .filter((e) => e.dia === iso && e.status !== "cancelada")
+            .filter((e) => e.dia === iso && eventoVisivel(e))
             .sort((a, b) => a.horaInicio.localeCompare(b.horaInicio));
           const visiveis = eventosDoDia.slice(0, MAX_VISIVEIS);
           const restantes = eventosDoDia.length - visiveis.length;
@@ -102,12 +103,19 @@ export function MonthView({
                 <button
                   key={e.id}
                   onClick={() => onSelect(e.id)}
-                  className="flex items-center gap-1 truncate rounded px-1 py-0.5 text-left text-[10px] hover:bg-muted"
+                  title={e.status === "cancelada" ? "Cancelada pelo anfitrião" : undefined}
+                  className={cn(
+                    "flex items-center gap-1 truncate rounded px-1 py-0.5 text-left text-[10px] hover:bg-muted",
+                    e.status === "cancelada" && "bg-red-50 text-red-700 hover:bg-red-100"
+                  )}
                 >
                   <span
-                    className={cn("size-1.5 shrink-0 rounded-full", statusDot[e.status])}
+                    className={cn(
+                      "size-1.5 shrink-0 rounded-full",
+                      e.interno ? "bg-zinc-400" : statusDot[e.status]
+                    )}
                   />
-                  <span className="truncate">
+                  <span className={cn("truncate", e.status === "cancelada" && "line-through")}>
                     {e.horaInicio} {e.titulo}
                   </span>
                 </button>

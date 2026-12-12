@@ -8,6 +8,14 @@ export interface EventoAgenda {
   titulo: string;
   subtitulo?: string;
   status: "confirmada" | "pendente" | "cancelada";
+  /**
+   * Cancelada pelo anfitrião: continua no calendário (em vermelho, marcada
+   * como cancelada) para o cliente saber e combinar o estorno. As demais
+   * canceladas somem do calendário.
+   */
+  canceladaPeloAnfitriao?: boolean;
+  /** Horário de uso interno do anfitrião (sem custo). */
+  interno?: boolean;
 }
 
 export const statusStylesAgenda: Record<EventoAgenda["status"], string> = {
@@ -16,6 +24,22 @@ export const statusStylesAgenda: Record<EventoAgenda["status"], string> = {
   cancelada:
     "border-destructive/30 bg-destructive/10 text-destructive line-through opacity-60",
 };
+
+/** Estilo do evento no calendário (semana e mês). */
+export function estiloEventoAgenda(e: EventoAgenda) {
+  if (e.status === "cancelada" && e.canceladaPeloAnfitriao) {
+    return "border-red-300 bg-red-50 text-red-700";
+  }
+  if (e.interno) {
+    return "border-dashed border-zinc-400 bg-zinc-100 text-zinc-700";
+  }
+  return statusStylesAgenda[e.status];
+}
+
+/** Eventos que aparecem no calendário. */
+export function eventoVisivel(e: EventoAgenda) {
+  return e.status !== "cancelada" || !!e.canceladaPeloAnfitriao;
+}
 
 /**
  * Data no formato YYYY-MM-DD pelo fuso local do navegador.

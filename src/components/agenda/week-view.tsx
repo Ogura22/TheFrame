@@ -6,8 +6,9 @@ import { cn } from "@/lib/utils";
 import { gerarSlots } from "@/lib/mock-data";
 import {
   adicionarDias,
+  estiloEventoAgenda,
+  eventoVisivel,
   inicioDaSemana,
-  statusStylesAgenda,
   toISODate,
   type EventoAgenda,
 } from "@/lib/agenda-types";
@@ -172,7 +173,7 @@ export function WeekView({
           {dias.map((d, colIdx) => {
             const iso = toISODate(d);
             const doDia = posicionar(
-              eventos.filter((e) => e.dia === iso && e.status !== "cancelada")
+              eventos.filter((e) => e.dia === iso && eventoVisivel(e))
             );
             if (!doDia.length) return null;
             return (
@@ -190,10 +191,10 @@ export function WeekView({
                     <button
                       key={e.id}
                       onClick={() => onSelect(e.id)}
-                      title={`${e.titulo}${e.subtitulo ? ` · ${e.subtitulo}` : ""} · ${e.horaInicio}–${e.horaFim}`}
+                      title={`${e.status === "cancelada" ? "Cancelada · " : ""}${e.titulo}${e.subtitulo ? ` · ${e.subtitulo}` : ""} · ${e.horaInicio}–${e.horaFim}`}
                       className={cn(
                         "pointer-events-auto absolute overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight shadow-sm transition-opacity hover:z-10 hover:opacity-90",
-                        statusStylesAgenda[e.status]
+                        estiloEventoAgenda(e)
                       )}
                       style={{
                         top: ((ini - INICIO_MIN) / 30) * ROW_HEIGHT + 2,
@@ -202,7 +203,19 @@ export function WeekView({
                         width: `calc(${largura}% - 4px)`,
                       }}
                     >
-                      <p className="truncate font-medium">{e.titulo}</p>
+                      {e.status === "cancelada" && (
+                        <p className="truncate text-[9px] font-semibold uppercase tracking-wide">
+                          Cancelada
+                        </p>
+                      )}
+                      <p
+                        className={cn(
+                          "truncate font-medium",
+                          e.status === "cancelada" && "line-through"
+                        )}
+                      >
+                        {e.titulo}
+                      </p>
                       {e.subtitulo && (
                         <p className="truncate text-muted-foreground">{e.subtitulo}</p>
                       )}

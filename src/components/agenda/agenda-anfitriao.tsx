@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronLeft, ChevronRight, ImageOff } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageOff, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatCurrency } from "@/lib/mock-data";
 import {
@@ -28,6 +28,38 @@ export interface ReservaAgenda {
   status: "confirmada" | "pendente" | "cancelada";
   pago: boolean;
   materiais: string[];
+  /** Horário reservado pelo próprio anfitrião, sem custo. */
+  uso_interno?: boolean;
+}
+
+// Uso interno: neutro e listrado, para não confundir com reservas de clientes.
+const INTERNO = { bg: "#F4F4F5", fg: "#3F3F46", av: "#E4E4E7" };
+const FUNDO_INTERNO = "repeating-linear-gradient(135deg, #F4F4F5 0 6px, #E9E9EC 6px 12px)";
+
+function estiloReserva(
+  r: ReservaAgenda,
+  corDaSala: Map<string, (typeof CORES)[number]>
+) {
+  if (r.uso_interno) {
+    return {
+      cor: INTERNO,
+      selo: "Interno",
+      style: { background: FUNDO_INTERNO, color: INTERNO.fg, border: `1px solid #D4D4D8` },
+      fundoSelo: "var(--card)",
+    };
+  }
+  const cor = corDaSala.get(r.sala_id) ?? CORES[0];
+  const pend = aguardando(r);
+  return {
+    cor,
+    selo: pend ? "Aguardando" : "Pago",
+    style: {
+      background: pend ? "var(--card)" : cor.bg,
+      color: cor.fg,
+      border: pend ? `1.5px dashed ${cor.fg}` : "1px solid transparent",
+    },
+    fundoSelo: pend ? cor.bg : "var(--card)",
+  };
 }
 
 // Uma cor por sala (fundo claro + texto escuro, contraste AA).
@@ -102,6 +134,7 @@ export function AgendaAnfitriao({
   reservas,
   salas,
   onSelect,
+  onReservar,
   outrasVisoes,
 }: {
   data: Date;
@@ -111,6 +144,8 @@ export function AgendaAnfitriao({
   reservas: ReservaAgenda[];
   salas: SalaDb[];
   onSelect: (id: string) => void;
+  /** Abre a reserva de uso interno (sem custo) do anfitrião. */
+  onReservar?: () => void;
   /** Conteúdo das visões Semana, Mês e Lista. */
   outrasVisoes: React.ReactNode;
 }) {
@@ -151,7 +186,8 @@ export function AgendaAnfitriao({
       100
   );
   const variacao = ocupacao - ocupacaoAnterior;
-  const pagas = doDiaVisiveis.filter((r) => !aguardando(r)).length;
+  const internas = doDiaVisiveis.filter((r) => r.uso_interno).length;
+  const pagas = doDiaVisiveis.filter((r) => !aguardando(r) && !r.uso_interno).length;
   const receita = doDiaVisiveis.reduce((s, r) => s + r.valor + r.valorItens, 0);
   const proxima = ehHoje
     ? doDiaVisiveis.find((r) => emHoras(r.hora_inicio) > agoraH)
@@ -189,6 +225,15 @@ export function AgendaAnfitriao({
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onReservar && (
+            <button
+              onClick={onReservar}
+              className="flex h-10 items-center gap-1.5 rounded-md bg-foreground px-3.5 text-sm font-medium text-background hover:bg-foreground/90"
+            >
+              <Plus className="size-4" />
+              Reservar horário
+            </button>
+          )}
           {/* Semana e Mês têm a própria navegação. */}
           <div className={cn("flex rounded-md border bg-card", visao !== "dia" && "hidden")}>
             <button
@@ -256,7 +301,9 @@ export function AgendaAnfitriao({
             <Indicador titulo="Reservas no dia">
               <p className="text-2xl font-semibold tracking-tight sm:text-[28px]">{doDiaVisiveis.length}</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {pagas} {pagas === 1 ? "paga" : "pagas"} · {doDiaVisiveis.length - pagas} aguardando pagamento
+                {pagas} {pagas === 1 ? "paga" : "pagas"} · {doDiaVisiveis.length - pagas - internas}{" "}
+                aguardando pagamento
+                {internas > 0 && ` · ${internas} uso interno`}
               </p>
             </Indicador>
             <Indicador titulo="Receita prevista do dia">
@@ -395,6 +442,10 @@ function Legenda() {
       <span className="flex items-center gap-2">
         <span className="size-3.5 rounded-[3px] border-[1.5px] border-dashed border-[#9A3412]" />
         Aguardando pagamento
+      </span>
+      <span className="flex items-center gap-2">
+        <span className="size-3.5 rounded-[3px] border border-zinc-300" style={{ background: FUNDO_INTERNO }} />
+        Uso interno (sem custo)
       </span>
     </div>
   );
@@ -553,7 +604,6 @@ function GradeDia({
                 ))}
               </div>
               {salas.map((s) => {
-                const cor = corDaSala.get(s.id)!;
                 return (
                   <div
                     key={s.id}
@@ -570,7 +620,7 @@ function GradeDia({
                         const fim = emHoras(r.hora_fim) || HORA_FIM;
                         const top = (Math.max(HORA_INI, ini) - HORA_INI) * ALTURA_HORA + 2;
                         const altura = (Math.min(HORA_FIM, fim) - Math.max(HORA_INI, ini)) * ALTURA_HORA - 4;
-                        const pend = aguardando(r);
+                        const est = estiloReserva(r, corDaSala);
                         const passou = agoraH !== null && fim <= agoraH;
                         return (
                           <button
@@ -580,16 +630,10 @@ function GradeDia({
                               "absolute inset-x-1.5 overflow-hidden rounded-md px-2.5 py-1.5 text-left text-xs transition-[transform,box-shadow] hover:-translate-y-px hover:shadow-md",
                               passou && "opacity-55"
                             )}
-                            style={{
-                              top,
-                              height: Math.max(24, altura),
-                              background: pend ? "var(--card)" : cor.bg,
-                              color: cor.fg,
-                              border: pend ? `1.5px dashed ${cor.fg}` : "1px solid transparent",
-                            }}
+                            style={{ top, height: Math.max(24, altura), ...est.style }}
                           >
                             <span className="flex items-center gap-1.5">
-                              <Avatar nome={r.dr} cor={cor} />
+                              <Avatar nome={r.dr} cor={est.cor} />
                               <span className="truncate text-[13px] font-semibold">{r.dr}</span>
                             </span>
                             {altura >= 44 && (
@@ -601,9 +645,9 @@ function GradeDia({
                             {altura >= 96 && (
                               <span
                                 className="absolute bottom-2 left-2.5 rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                                style={{ background: pend ? cor.bg : "var(--card)" }}
+                                style={{ background: est.fundoSelo }}
                               >
-                                {pend ? "Aguardando" : "Pago"}
+                                {est.selo}
                               </span>
                             )}
                           </button>
@@ -754,8 +798,7 @@ function ListaDia({
           )}
           {it.tipo === "reserva" && (() => {
             const r = it.r;
-            const cor = corDaSala.get(r.sala_id) ?? CORES[0];
-            const pend = aguardando(r);
+            const est = estiloReserva(r, corDaSala);
             const ini = emHoras(r.hora_inicio);
             const fim = emHoras(r.hora_fim) || HORA_FIM;
             const emAndamento = agoraH !== null && ini <= agoraH && agoraH < fim;
@@ -764,20 +807,16 @@ function ListaDia({
               <button
                 onClick={() => onSelect(r.id)}
                 className={cn("min-w-0 flex-1 rounded-md px-3 py-2.5 text-left", passou && "opacity-50")}
-                style={{
-                  background: pend ? "var(--card)" : cor.bg,
-                  color: cor.fg,
-                  border: pend ? `1.5px dashed ${cor.fg}` : "1px solid transparent",
-                }}
+                style={est.style}
               >
                 <span className="flex items-center gap-2">
-                  <Avatar nome={r.dr} cor={cor} />
+                  <Avatar nome={r.dr} cor={est.cor} />
                   <span className="min-w-0 flex-1 truncate text-sm font-semibold">{r.dr}</span>
                   <span
                     className="shrink-0 rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide"
-                    style={{ background: pend ? cor.bg : "var(--card)" }}
+                    style={{ background: est.fundoSelo }}
                   >
-                    {emAndamento ? "Agora" : pend ? "Aguardando" : "Pago"}
+                    {emAndamento ? "Agora" : est.selo}
                   </span>
                 </span>
                 <span className="mt-1 block truncate text-xs opacity-85">

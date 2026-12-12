@@ -97,6 +97,7 @@ export async function POST(request: NextRequest) {
     .update({
       status: "cancelada",
       cancelada_em: new Date().toISOString(),
+      cancelada_por: "cliente",
       valor_estorno: previa.valorEstorno,
     })
     .eq("id", reserva.id);
