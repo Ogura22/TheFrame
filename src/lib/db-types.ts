@@ -38,6 +38,8 @@ export interface SalaDb {
   valor_hora: number;
   /** Até 3 URLs públicas (bucket "salas"); a primeira é a capa. */
   fotos: string[];
+  /** Falso = desativada temporariamente (sem reservas novas). */
+  ativa: boolean;
   created_at: string;
 }
 

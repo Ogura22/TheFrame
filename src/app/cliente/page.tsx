@@ -99,13 +99,21 @@ export default function ClientePage() {
   useEffect(() => {
     const supabase = createClient();
     Promise.all([
-      supabase.from("salas").select("*").eq("espaco_id", espacoId).order("created_at"),
+      supabase
+        .from("salas")
+        .select("*")
+        .eq("espaco_id", espacoId)
+        .eq("ativa", true)
+        .order("created_at"),
       supabase.from("itens").select("*").eq("espaco_id", espacoId).order("created_at"),
     ]).then(([salasRes, itensRes]) => {
       const listaSalas = salasRes.data ?? [];
       setSalasState(listaSalas);
       setItens(itensRes.data ?? []);
-      if (!salaId && listaSalas[0]) setSalaId(listaSalas[0].id);
+      // Sala guardada que foi desativada: troca pela primeira disponível.
+      if ((!salaId || !listaSalas.some((s) => s.id === salaId)) && listaSalas[0]) {
+        setSalaId(listaSalas[0].id);
+      }
     });
 
     supabase.auth.getUser().then(({ data }) => {

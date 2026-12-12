@@ -72,11 +72,14 @@ async function reagendar(request: NextRequest) {
   const { data: original } = await admin
     .from("reservas")
     .select(
-      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, salas(nome, espacos(asaas_wallet_id))"
+      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, salas(nome, ativa, espacos(asaas_wallet_id))"
     )
     .eq("id", pedido.reservaId)
     .maybeSingle();
   if (!original || original.cliente_id !== user.id) return erro("Reserva não encontrada.", 404);
+  if ((original.salas as unknown as { ativa: boolean } | null)?.ativa === false) {
+    return erro("Esta sala está temporariamente desativada. Fale com o espaço para remarcar.");
+  }
   if (original.status === "cancelada") return erro("Esta reserva foi cancelada.");
   if (!original.pago) return erro("Só é possível reagendar reservas já pagas.");
   if (original.dia < hoje) return erro("Esta reserva já passou.");

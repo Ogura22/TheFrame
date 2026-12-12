@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Plus, Star, Trash2, X } from "lucide-react";
+import { ImagePlus, Loader2, Plus, Power, PowerOff, Star, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { formatCurrency } from "@/lib/mock-data";
+import { cn } from "@/lib/utils";
 import { useEspaco } from "@/lib/espaco-context";
 import {
   MAX_FOTOS_SALA,
@@ -386,14 +387,35 @@ export function SalasTab({
   onCriar,
   onRemover,
   onAtualizar,
+  onAlternarAtiva,
+  futurasPorSala,
 }: {
   salas: SalaDb[];
   carregando: boolean;
   onCriar: (dados: DadosSala) => Promise<SalaDb | null>;
   onRemover: (id: string) => void;
   onAtualizar: (sala: SalaDb) => void;
+  /** Desativa ou reativa a sala; devolve false se não conseguiu. */
+  onAlternarAtiva: (sala: SalaDb) => Promise<boolean>;
+  /** Reservas futuras ainda válidas, por sala (aviso ao desativar). */
+  futurasPorSala: Record<string, number>;
 }) {
   const [novaOpen, setNovaOpen] = useState(false);
+  const [confirmando, setConfirmando] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState<string | null>(null);
+  const [erro, setErro] = useState<{ id: string; msg: string } | null>(null);
+
+  async function alternar(s: SalaDb) {
+    setSalvando(s.id);
+    setErro(null);
+    const ok = await onAlternarAtiva(s);
+    setSalvando(null);
+    if (!ok) {
+      setErro({ id: s.id, msg: "Não foi possível salvar. Tente novamente." });
+      return;
+    }
+    setConfirmando(null);
+  }
 
   return (
     <Card>
@@ -422,31 +444,92 @@ export function SalasTab({
             reservas.
           </p>
         )}
-        {salas.map((s) => (
-          <div key={s.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <p className="text-sm font-medium">{s.nome}</p>
-                <p className="text-xs text-muted-foreground">
-                  Capacidade {s.capacidade} · {formatCurrency(s.valor_hora)}/h
-                  {(s.fotos?.length ?? 0) === 0 && (
-                    <span className="ml-1 text-amber-600">· sem fotos</span>
+        {salas.map((s) => {
+          const futuras = futurasPorSala[s.id] ?? 0;
+          return (
+            <div key={s.id} className="space-y-3 py-4 first:pt-0 last:pb-0">
+              <div className="flex items-center justify-between gap-3">
+                <div className={cn("min-w-0", !s.ativa && "opacity-60")}>
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    {s.nome}
+                    {!s.ativa && (
+                      <span className="rounded-[3px] bg-zinc-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-zinc-700">
+                        Desativada
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Capacidade {s.capacidade} · {formatCurrency(s.valor_hora)}/h
+                    {(s.fotos?.length ?? 0) === 0 && (
+                      <span className="ml-1 text-amber-600">· sem fotos</span>
+                    )}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {s.ativa ? (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={salvando === s.id}
+                      onClick={() => {
+                        setErro(null);
+                        setConfirmando(confirmando === s.id ? null : s.id);
+                      }}
+                    >
+                      <PowerOff className="size-4" />
+                      Desativar
+                    </Button>
+                  ) : (
+                    <Button size="sm" disabled={salvando === s.id} onClick={() => alternar(s)}>
+                      <Power className="size-4" />
+                      {salvando === s.id ? "Reativando..." : "Reativar"}
+                    </Button>
                   )}
-                </p>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Remover ${s.nome}`}
+                    className="text-muted-foreground hover:text-destructive"
+                    onClick={() => onRemover(s.id)}
+                  >
+                    <Trash2 className="size-4" />
+                  </Button>
+                </div>
               </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={`Remover ${s.nome}`}
-                className="text-muted-foreground hover:text-destructive"
-                onClick={() => onRemover(s.id)}
-              >
-                <Trash2 className="size-4" />
-              </Button>
+
+              {confirmando === s.id && s.ativa && (
+                <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm">
+                  <p className="font-medium text-amber-900">Desativar {s.nome} temporariamente?</p>
+                  <ul className="list-disc space-y-1 pl-5 text-xs text-amber-900">
+                    <li>A sala some da tela de reserva dos clientes até você reativá-la.</li>
+                    <li>
+                      {futuras === 0
+                        ? "Não há reservas futuras nesta sala."
+                        : `${futuras} reserva(s) futura(s) continuam valendo. Cancele pela agenda as que não puderem acontecer.`}
+                    </li>
+                    <li>Fotos, preço e histórico são mantidos.</li>
+                  </ul>
+                  {erro?.id === s.id && (
+                    <p className="text-xs font-medium text-destructive">{erro.msg}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setConfirmando(null)}>
+                      Voltar
+                    </Button>
+                    <Button size="sm" disabled={salvando === s.id} onClick={() => alternar(s)}>
+                      {salvando === s.id ? "Desativando..." : "Desativar sala"}
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {erro?.id === s.id && !s.ativa && (
+                <p className="text-xs font-medium text-destructive">{erro.msg}</p>
+              )}
+
+              <FotosDaSala sala={s} onAtualizar={onAtualizar} />
             </div>
-            <FotosDaSala sala={s} onAtualizar={onAtualizar} />
-          </div>
-        ))}
+          );
+        })}
       </CardContent>
 
       <NovaSalaDialog

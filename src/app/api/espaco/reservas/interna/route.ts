@@ -49,10 +49,11 @@ export async function POST(request: NextRequest) {
 
   const { data: sala } = await admin
     .from("salas")
-    .select("id, espaco_id")
+    .select("id, espaco_id, ativa")
     .eq("id", pedido.salaId)
     .maybeSingle();
   if (!sala || sala.espaco_id !== espacoId) return erro("Sala não encontrada.", 404);
+  if (!sala.ativa) return erro("Esta sala está desativada. Reative-a em Salas para reservar.");
 
   await liberarReservasExpiradas(admin, sala.id, pedido.dia);
   if (

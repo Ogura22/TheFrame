@@ -171,7 +171,11 @@ export function AgendaAnfitriao({
         .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio)),
     [ativas, diaISO]
   );
-  const salasVisiveis = salas.filter((s) => !ocultas.has(s.id));
+  // Sala desativada só aparece no dia se ainda tiver reserva nele.
+  const salasDoDia = salas.filter(
+    (s) => s.ativa !== false || doDia.some((r) => r.sala_id === s.id)
+  );
+  const salasVisiveis = salasDoDia.filter((s) => !ocultas.has(s.id));
   const doDiaVisiveis = doDia.filter((r) => !ocultas.has(r.sala_id));
 
   // Indicadores do dia
@@ -346,7 +350,7 @@ export function AgendaAnfitriao({
               <MiniMes data={data} onDataChange={onDataChange} reservas={ativas} />
               <div className="rounded-md border bg-card p-4">
                 <p className="mb-2 text-sm font-semibold">Salas</p>
-                {salas.map((s) => {
+                {salasDoDia.map((s) => {
                   const cor = corDaSala.get(s.id)!;
                   const daSala = doDia.filter((r) => r.sala_id === s.id);
                   const pct = Math.round((horasOcupadas(daSala) / HORAS_DIA) * 100);
@@ -388,7 +392,7 @@ export function AgendaAnfitriao({
           <div className="space-y-4 md:hidden">
             <FaixaSemana data={data} onDataChange={onDataChange} reservas={ativas} />
             <div className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none]">
-              {[{ id: null as string | null, nome: "Todas" }, ...salas.map((s) => ({ id: s.id as string | null, nome: s.nome }))].map(
+              {[{ id: null as string | null, nome: "Todas" }, ...salasDoDia.map((s) => ({ id: s.id as string | null, nome: s.nome }))].map(
                 (f) => {
                   const ativo = salaMobile === f.id;
                   const cor = f.id ? corDaSala.get(f.id) : null;
@@ -582,6 +586,7 @@ function GradeDia({
                   <div className="min-w-0">
                     <p className="truncate text-sm font-semibold">{s.nome}</p>
                     <p className="truncate text-xs text-muted-foreground">
+                      {s.ativa === false && "Desativada · "}
                       {s.capacidade} {s.capacidade === 1 ? "pessoa" : "pessoas"} · {formatCurrency(s.valor_hora)}/h
                     </p>
                   </div>

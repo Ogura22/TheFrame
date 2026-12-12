@@ -7,7 +7,7 @@ import { NOMES_SECAO, PainelNav, type SecaoPainel } from "@/components/espaco/pa
 import { WeekView } from "@/components/agenda/week-view";
 import { MonthView } from "@/components/agenda/month-view";
 import { AgendaAnfitriao, type VisaoAgenda } from "@/components/agenda/agenda-anfitriao";
-import type { EventoAgenda } from "@/lib/agenda-types";
+import { toISODate, type EventoAgenda } from "@/lib/agenda-types";
 import { StockManager } from "@/components/stock-manager";
 import { ClientesTab } from "@/components/espaco/clientes-tab";
 import { SalasTab } from "@/components/espaco/salas-tab";
@@ -264,6 +264,28 @@ export default function EspacoPage() {
     await apagarFotosSala(fotos);
   }
 
+  async function alternarSalaAtiva(sala: SalaDb) {
+    const { data, error } = await createClient()
+      .from("salas")
+      .update({ ativa: !sala.ativa })
+      .eq("id", sala.id)
+      .select("*")
+      .single();
+    if (error || !data) return false;
+    atualizarSala(data as SalaDb);
+    return true;
+  }
+
+  // Reservas futuras que ainda valem, por sala (aviso ao desativar).
+  const hojeISO = toISODate(new Date());
+  const futurasPorSala: Record<string, number> = {};
+  for (const r of reservas) {
+    if (r.status !== "cancelada" && r.dia >= hojeISO) {
+      futurasPorSala[r.sala_id] = (futurasPorSala[r.sala_id] ?? 0) + 1;
+    }
+  }
+  const salasAtivas = salas.filter((s) => s.ativa);
+
   // O espaço recebe a sala e os itens pelo split; comissão e taxa são pagas
   // pelo cliente à parte e ficam com a plataforma.
   const contabilizadas = reservas.filter(contaNoFinanceiro);
@@ -316,7 +338,7 @@ export default function EspacoPage() {
               reservas={reservas}
               salas={salas}
               onSelect={abrirReserva}
-              onReservar={salas.length ? () => setReservandoInterna(true) : undefined}
+              onReservar={salasAtivas.length ? () => setReservandoInterna(true) : undefined}
               outrasVisoes={
           <Card>
             <CardContent>
@@ -404,6 +426,8 @@ export default function EspacoPage() {
             onCriar={criarSala}
             onRemover={removerSala}
             onAtualizar={atualizarSala}
+            onAlternarAtiva={alternarSalaAtiva}
+            futurasPorSala={futurasPorSala}
           />
         </TabsContent>
 
@@ -704,7 +728,7 @@ export default function EspacoPage() {
       <ReservaInternaDialog
         open={reservandoInterna}
         onOpenChange={setReservandoInterna}
-        salas={salas}
+        salas={salasAtivas}
         reservas={reservas}
         diaInicial={diaCalendario}
         onCriada={adicionarReservaInterna}

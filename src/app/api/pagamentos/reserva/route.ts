@@ -62,10 +62,11 @@ export async function POST(request: NextRequest) {
 
   const { data: sala } = await admin
     .from("salas")
-    .select("id, nome, espaco_id, valor_hora, espacos(asaas_wallet_id)")
+    .select("id, nome, espaco_id, valor_hora, ativa, espacos(asaas_wallet_id)")
     .eq("id", pedido.salaId)
     .single();
   if (!sala || sala.espaco_id !== perfil.espaco_id) return erro("Sala não encontrada.", 404);
+  if (!sala.ativa) return erro("Esta sala está temporariamente indisponível.");
 
   const carteira = (sala.espacos as unknown as { asaas_wallet_id: string | null } | null)
     ?.asaas_wallet_id;
