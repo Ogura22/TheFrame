@@ -8,6 +8,7 @@ import { WeekView } from "@/components/agenda/week-view";
 import { MonthView } from "@/components/agenda/month-view";
 import { AgendaAnfitriao, type VisaoAgenda } from "@/components/agenda/agenda-anfitriao";
 import { toISODate, type EventoAgenda } from "@/lib/agenda-types";
+import { mapaCoresSalas } from "@/lib/cores-salas";
 import { StockManager } from "@/components/stock-manager";
 import { ClientesTab } from "@/components/espaco/clientes-tab";
 import { SalasTab } from "@/components/espaco/salas-tab";
@@ -72,7 +73,8 @@ function contaNoFinanceiro(r: ReservaDb) {
   return !r.uso_interno && r.pago && (r.status !== "cancelada" || !!r.cancelada_em);
 }
 
-function reservasParaEventos(reservas: ReservaView[]): EventoAgenda[] {
+function reservasParaEventos(reservas: ReservaView[], salas: SalaDb[]): EventoAgenda[] {
+  const cores = mapaCoresSalas(salas);
   return reservas.map((r) => ({
     id: r.id,
     dia: r.dia,
@@ -82,6 +84,8 @@ function reservasParaEventos(reservas: ReservaView[]): EventoAgenda[] {
     subtitulo: r.sala,
     status: r.status,
     interno: r.uso_interno,
+    cor: cores.get(r.sala_id),
+    aguardando: !r.pago,
   }));
 }
 
@@ -340,31 +344,31 @@ export default function EspacoPage() {
               onSelect={abrirReserva}
               onReservar={salasAtivas.length ? () => setReservandoInterna(true) : undefined}
               outrasVisoes={
+          visao === "semana" ? (
+            <WeekView
+              date={diaCalendario}
+              onDateChange={setDiaCalendario}
+              eventos={reservasParaEventos(reservas, salas)}
+              onSelect={abrirReserva}
+              onAbrirDia={(d) => {
+                setDiaCalendario(d);
+                setVisao("dia");
+              }}
+            />
+          ) : visao === "mes" ? (
+            <MonthView
+              date={diaCalendario}
+              onDateChange={setDiaCalendario}
+              eventos={reservasParaEventos(reservas, salas)}
+              onSelect={abrirReserva}
+              onAbrirDia={(d) => {
+                setDiaCalendario(d);
+                setVisao("dia");
+              }}
+            />
+          ) : (
           <Card>
             <CardContent>
-              {(visao === "semana" || visao === "mes") && (
-                <>
-                  {visao === "semana" ? (
-                    <WeekView
-                      date={diaCalendario}
-                      onDateChange={setDiaCalendario}
-                      eventos={reservasParaEventos(reservas)}
-                      onSelect={abrirReserva}
-                    />
-                  ) : (
-                    <MonthView
-                      date={diaCalendario}
-                      onDateChange={setDiaCalendario}
-                      eventos={reservasParaEventos(reservas)}
-                      onSelect={abrirReserva}
-                      onAbrirDia={(d) => {
-                        setDiaCalendario(d);
-                        setVisao("dia");
-                      }}
-                    />
-                  )}
-                </>
-              )}
               {visao === "lista" && (
                 <Table>
                   <TableHeader>
@@ -414,6 +418,7 @@ export default function EspacoPage() {
               )}
             </CardContent>
           </Card>
+          )
               }
             />
           )}

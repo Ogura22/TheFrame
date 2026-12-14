@@ -606,6 +606,10 @@ export default function MinhasReservasPage() {
             onDateChange={setDiaSelecionado}
             eventos={eventos}
             onSelect={selecionarEvento}
+            onAbrirDia={(d) => {
+              setDiaSelecionado(d);
+              setVisao("dia");
+            }}
           />
         </div>
       )}

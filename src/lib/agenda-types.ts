@@ -1,3 +1,11 @@
+import {
+  CORES_SALA,
+  COR_CANCELADA,
+  COR_INTERNO,
+  estiloCorEvento,
+  type CorSala,
+} from "@/lib/cores-salas";
+
 export type ModoVisaoAgenda = "dia" | "semana" | "mes";
 
 export interface EventoAgenda {
@@ -16,24 +24,32 @@ export interface EventoAgenda {
   canceladaPeloAnfitriao?: boolean;
   /** Horário de uso interno do anfitrião (sem custo). */
   interno?: boolean;
+  /** Cor da sala (mesma da visão Dia). Sem cor, usa a primeira da paleta. */
+  cor?: CorSala;
+  /** Reserva ainda sem pagamento: contorno tracejado. */
+  aguardando?: boolean;
 }
 
-export const statusStylesAgenda: Record<EventoAgenda["status"], string> = {
-  confirmada: "border-primary/30 bg-primary/10 text-primary",
-  pendente: "border-amber-400/50 bg-amber-400/15 text-amber-700",
-  cancelada:
-    "border-destructive/30 bg-destructive/10 text-destructive line-through opacity-60",
-};
-
-/** Estilo do evento no calendário (semana e mês). */
+/** Cores do evento no calendário (semana e mês), iguais às da visão Dia. */
 export function estiloEventoAgenda(e: EventoAgenda) {
-  if (e.status === "cancelada" && e.canceladaPeloAnfitriao) {
-    return "border-red-300 bg-red-50 text-red-700";
-  }
-  if (e.interno) {
-    return "border-dashed border-zinc-400 bg-zinc-100 text-zinc-700";
-  }
-  return statusStylesAgenda[e.status];
+  const cancelada = e.status === "cancelada";
+  const cor = cancelada ? COR_CANCELADA : e.interno ? COR_INTERNO : (e.cor ?? CORES_SALA[0]);
+  return {
+    cor,
+    style: estiloCorEvento(cor, {
+      cancelada,
+      interno: e.interno,
+      aguardando: e.aguardando ?? e.status === "pendente",
+    }),
+  };
+}
+
+/** Selo curto do evento: Cancelada, Interno, Aguardando ou nada. */
+export function seloEventoAgenda(e: EventoAgenda) {
+  if (e.status === "cancelada") return "Cancelada";
+  if (e.interno) return "Interno";
+  if (e.aguardando ?? e.status === "pendente") return "Aguardando";
+  return null;
 }
 
 /** Eventos que aparecem no calendário. */

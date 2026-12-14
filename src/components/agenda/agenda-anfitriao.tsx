@@ -12,6 +12,14 @@ import {
   type ModoVisaoAgenda,
 } from "@/lib/agenda-types";
 import type { SalaDb } from "@/lib/db-types";
+import {
+  CORES_SALA,
+  COR_INTERNO,
+  FUNDO_INTERNO,
+  estiloCorEvento,
+  mapaCoresSalas,
+  type CorSala,
+} from "@/lib/cores-salas";
 
 export type VisaoAgenda = ModoVisaoAgenda | "lista";
 
@@ -32,19 +40,14 @@ export interface ReservaAgenda {
   uso_interno?: boolean;
 }
 
-// Uso interno: neutro e listrado, para não confundir com reservas de clientes.
-const INTERNO = { bg: "#F4F4F5", fg: "#3F3F46", av: "#E4E4E7" };
-const FUNDO_INTERNO = "repeating-linear-gradient(135deg, #F4F4F5 0 6px, #E9E9EC 6px 12px)";
+const CORES = CORES_SALA;
 
-function estiloReserva(
-  r: ReservaAgenda,
-  corDaSala: Map<string, (typeof CORES)[number]>
-) {
+function estiloReserva(r: ReservaAgenda, corDaSala: Map<string, CorSala>) {
   if (r.uso_interno) {
     return {
-      cor: INTERNO,
+      cor: COR_INTERNO,
       selo: "Interno",
-      style: { background: FUNDO_INTERNO, color: INTERNO.fg, border: `1px solid #D4D4D8` },
+      style: estiloCorEvento(COR_INTERNO, { interno: true }),
       fundoSelo: "var(--card)",
     };
   }
@@ -53,24 +56,10 @@ function estiloReserva(
   return {
     cor,
     selo: pend ? "Aguardando" : "Pago",
-    style: {
-      background: pend ? "var(--card)" : cor.bg,
-      color: cor.fg,
-      border: pend ? `1.5px dashed ${cor.fg}` : "1px solid transparent",
-    },
+    style: estiloCorEvento(cor, { aguardando: pend }),
     fundoSelo: pend ? cor.bg : "var(--card)",
   };
 }
-
-// Uma cor por sala (fundo claro + texto escuro, contraste AA).
-const CORES = [
-  { bg: "#E8EEFC", fg: "#1E3A8A", av: "#C7D5F8" },
-  { bg: "#FDEBDD", fg: "#9A3412", av: "#F8CFAF" },
-  { bg: "#E2F3EE", fg: "#115E59", av: "#BFE3D8" },
-  { bg: "#F3E8FD", fg: "#6B21A8", av: "#E0C8F8" },
-  { bg: "#FDF6D8", fg: "#854D0E", av: "#F5E3A3" },
-  { bg: "#FCE7EF", fg: "#9D174D", av: "#F7C6D8" },
-];
 
 const HORA_INI = 7;
 const HORA_FIM = 24;
@@ -153,11 +142,7 @@ export function AgendaAnfitriao({
   const [ocultas, setOcultas] = useState<Set<string>>(new Set());
   const [salaMobile, setSalaMobile] = useState<string | null>(null);
 
-  const corDaSala = useMemo(() => {
-    const m = new Map<string, (typeof CORES)[number]>();
-    salas.forEach((s, i) => m.set(s.id, CORES[i % CORES.length]));
-    return m;
-  }, [salas]);
+  const corDaSala = useMemo(() => mapaCoresSalas(salas), [salas]);
 
   const diaISO = toISODate(data);
   const ehHoje = diaISO === toISODate(agora);

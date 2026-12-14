@@ -1,28 +1,35 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { gerarSlots } from "@/lib/mock-data";
 import {
   adicionarDias,
   estiloEventoAgenda,
   eventoVisivel,
   inicioDaSemana,
+  seloEventoAgenda,
   toISODate,
   type EventoAgenda,
 } from "@/lib/agenda-types";
 
 // Mesmo horário de funcionamento da visão de Dia (07h–24h).
-const HORAS_GRADE = gerarSlots("07:00", "24:00", 30);
-const ROW_HEIGHT = 28;
-const INICIO_MIN = 7 * 60;
-const FIM_MIN = 24 * 60;
+const HORA_INI = 7;
+const HORA_FIM = 24;
+const ALTURA_HORA = 48;
+const INICIO_MIN = HORA_INI * 60;
+const FIM_MIN = HORA_FIM * 60;
+const HORAS = Array.from({ length: HORA_FIM - HORA_INI }, (_, i) => HORA_INI + i);
 
 function minutos(hora: string) {
   const [h, m] = hora.split(":").map(Number);
   // "00:00" como fim significa meia-noite do mesmo dia.
   return h === 0 && m === 0 ? 24 * 60 : h * 60 + m;
+}
+
+function iniciais(nome: string) {
+  const p = nome.replace(/^(dr|dra)\.?\s+/i, "").trim().split(/\s+/);
+  return ((p[0]?.[0] ?? "") + (p[1]?.[0] ?? "")).toUpperCase();
 }
 
 interface EventoPosicionado {
@@ -80,154 +87,210 @@ function posicionar(eventos: EventoAgenda[]): EventoPosicionado[] {
   return resultado;
 }
 
+function useAgora() {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(new Date()), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return agora;
+}
+
+function tituloSemana(ini: Date, fim: Date) {
+  const mesmoMes = ini.getMonth() === fim.getMonth();
+  const mes = (d: Date) => d.toLocaleDateString("pt-BR", { month: "long" });
+  return mesmoMes
+    ? `${ini.getDate()} – ${fim.getDate()} de ${mes(fim)}`
+    : `${ini.getDate()} de ${mes(ini)} – ${fim.getDate()} de ${mes(fim)}`;
+}
+
 export function WeekView({
   date,
   onDateChange,
   eventos,
   onSelect,
+  onAbrirDia,
 }: {
   date: Date;
   onDateChange: (d: Date) => void;
   eventos: EventoAgenda[];
   onSelect: (id: string) => void;
+  /** Clique no cabeçalho do dia: abre a visão de Dia. */
+  onAbrirDia?: (d: Date) => void;
 }) {
+  const agora = useAgora();
   const inicio = inicioDaSemana(date);
   const dias = Array.from({ length: 7 }, (_, i) => adicionarDias(inicio, i));
-  const hoje = toISODate(new Date());
+  const hoje = toISODate(agora);
+  const agoraMin = agora.getHours() * 60 + agora.getMinutes();
+  const colunas = "56px repeat(7, minmax(92px, 1fr))";
 
   return (
-    <div>
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-1">
-          <Button
-            variant="outline"
-            size="icon-sm"
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-base font-semibold first-letter:uppercase">
+          {tituloSemana(dias[0], dias[6])}
+        </p>
+        <div className="flex rounded-md border bg-card">
+          <button
+            aria-label="Semana anterior"
             onClick={() => onDateChange(adicionarDias(date, -7))}
+            className="flex size-10 items-center justify-center hover:bg-muted"
           >
             <ChevronLeft className="size-4" />
-          </Button>
-          <Button
-            variant="outline"
-            size="icon-sm"
+          </button>
+          <button
+            onClick={() => onDateChange(new Date())}
+            className="h-10 border-x px-3.5 text-sm font-medium hover:bg-muted"
+          >
+            Hoje
+          </button>
+          <button
+            aria-label="Próxima semana"
             onClick={() => onDateChange(adicionarDias(date, 7))}
+            className="flex size-10 items-center justify-center hover:bg-muted"
           >
             <ChevronRight className="size-4" />
-          </Button>
-          <span className="ml-2 text-sm font-medium first-letter:uppercase">
-            {dias[0].toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })} –{" "}
-            {dias[6].toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}
-          </span>
+          </button>
         </div>
-        <Button variant="ghost" size="sm" onClick={() => onDateChange(new Date())}>
-          Hoje
-        </Button>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border">
-        <div
-          className="grid min-w-max"
-          style={{
-            gridTemplateColumns: `56px repeat(7, minmax(120px, 1fr))`,
-            gridTemplateRows: `auto repeat(${HORAS_GRADE.length}, ${ROW_HEIGHT}px)`,
-          }}
-        >
-          <div className="sticky top-0 z-10 border-r border-b bg-muted/40" />
-          {dias.map((d) => {
-            const iso = toISODate(d);
-            return (
-              <div
-                key={iso}
-                className={cn(
-                  "sticky top-0 z-10 border-r border-b bg-muted/40 px-2 py-1.5 text-center text-xs font-medium last:border-r-0",
-                  iso === hoje && "bg-primary/10 text-primary"
-                )}
-              >
-                <div className="capitalize">
-                  {d.toLocaleDateString("pt-BR", { weekday: "short" })}
+      {/* Rolagem lateral só no celular; no computador o cabeçalho fica preso no topo. */}
+      <div className="overflow-x-auto rounded-md border bg-card md:overflow-visible">
+        <div className="min-w-[700px]">
+          <div
+            className="sticky top-0 z-10 grid rounded-t-md border-b bg-card"
+            style={{ gridTemplateColumns: colunas }}
+          >
+            <div />
+            {dias.map((d) => {
+              const iso = toISODate(d);
+              const ehHoje = iso === hoje;
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  disabled={!onAbrirDia}
+                  onClick={() => onAbrirDia?.(d)}
+                  className={cn(
+                    "flex flex-col items-center gap-0.5 border-l border-border/60 py-2.5",
+                    onAbrirDia && "hover:bg-muted/60"
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "text-[11px] font-medium uppercase tracking-wide",
+                      ehHoje ? "text-[#C2410C]" : "text-muted-foreground"
+                    )}
+                  >
+                    {d.toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", "")}
+                  </span>
+                  <span
+                    className={cn(
+                      "flex size-8 items-center justify-center rounded-full text-base font-semibold",
+                      ehHoje && "bg-brand text-white"
+                    )}
+                  >
+                    {d.getDate()}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="relative grid" style={{ gridTemplateColumns: colunas }}>
+            <div>
+              {HORAS.map((h) => (
+                <div
+                  key={h}
+                  className="pr-2 pt-1 text-right font-mono text-[11px] text-muted-foreground"
+                  style={{ height: ALTURA_HORA }}
+                >
+                  {String(h).padStart(2, "0")}:00
                 </div>
-                <div className="text-sm">{d.getDate()}</div>
-              </div>
-            );
-          })}
-
-          {HORAS_GRADE.map((hora, rowIdx) => (
-            <div
-              key={`t-${hora}`}
-              className="flex items-start justify-end border-r border-b px-1.5 pt-0.5 text-[10px] text-muted-foreground"
-              style={{ gridRow: rowIdx + 2, gridColumn: 1 }}
-            >
-              {hora.endsWith(":00") ? hora : ""}
+              ))}
             </div>
-          ))}
 
-          {dias.map((d, colIdx) =>
-            HORAS_GRADE.map((hora, rowIdx) => (
-              <div
-                key={`${colIdx}-${hora}`}
-                className="border-r border-b last:border-r-0"
-                style={{ gridRow: rowIdx + 2, gridColumn: colIdx + 2 }}
-              />
-            ))
-          )}
-
-          {dias.map((d, colIdx) => {
-            const iso = toISODate(d);
-            const doDia = posicionar(
-              eventos.filter((e) => e.dia === iso && eventoVisivel(e))
-            );
-            if (!doDia.length) return null;
-            return (
-              <div
-                key={`ev-${iso}`}
-                className="pointer-events-none relative"
-                style={{
-                  gridRow: `2 / span ${HORAS_GRADE.length}`,
-                  gridColumn: colIdx + 2,
-                }}
-              >
-                {doDia.map(({ evento: e, ini, fim, coluna, colunas }) => {
-                  const largura = 100 / colunas;
-                  return (
-                    <button
-                      key={e.id}
-                      onClick={() => onSelect(e.id)}
-                      title={`${e.status === "cancelada" ? "Cancelada · " : ""}${e.titulo}${e.subtitulo ? ` · ${e.subtitulo}` : ""} · ${e.horaInicio}–${e.horaFim}`}
-                      className={cn(
-                        "pointer-events-auto absolute overflow-hidden rounded-md border px-1.5 py-0.5 text-left text-[10px] leading-tight shadow-sm transition-opacity hover:z-10 hover:opacity-90",
-                        estiloEventoAgenda(e)
-                      )}
-                      style={{
-                        top: ((ini - INICIO_MIN) / 30) * ROW_HEIGHT + 2,
-                        height: Math.max(20, ((fim - ini) / 30) * ROW_HEIGHT - 4),
-                        left: `calc(${coluna * largura}% + 2px)`,
-                        width: `calc(${largura}% - 4px)`,
-                      }}
-                    >
-                      {e.status === "cancelada" && (
-                        <p className="truncate text-[9px] font-semibold uppercase tracking-wide">
-                          Cancelada
-                        </p>
-                      )}
-                      <p
+            {dias.map((d) => {
+              const iso = toISODate(d);
+              const ehHoje = iso === hoje;
+              const doDia = posicionar(eventos.filter((e) => e.dia === iso && eventoVisivel(e)));
+              return (
+                <div
+                  key={iso}
+                  className={cn("relative border-l border-border/60", ehHoje && "bg-[#FFF7F2]")}
+                  style={{
+                    height: HORAS.length * ALTURA_HORA,
+                    backgroundImage: `repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px ${ALTURA_HORA}px)`,
+                  }}
+                >
+                  {doDia.map(({ evento: e, ini, fim, coluna, colunas: n }) => {
+                    const { cor, style } = estiloEventoAgenda(e);
+                    const selo = seloEventoAgenda(e);
+                    const largura = 100 / n;
+                    const altura = ((fim - ini) / 60) * ALTURA_HORA - 3;
+                    const passou = ehHoje ? fim <= agoraMin : iso < hoje;
+                    const cancelada = e.status === "cancelada";
+                    return (
+                      <button
+                        key={e.id}
+                        onClick={() => onSelect(e.id)}
+                        title={`${selo ? `${selo} · ` : ""}${e.titulo}${e.subtitulo ? ` · ${e.subtitulo}` : ""} · ${e.horaInicio}–${e.horaFim}`}
                         className={cn(
-                          "truncate font-medium",
-                          e.status === "cancelada" && "line-through"
+                          "absolute overflow-hidden rounded-md px-1.5 py-1 text-left text-[11px] leading-tight transition-[transform,box-shadow] hover:z-10 hover:-translate-y-px hover:shadow-md",
+                          passou && !cancelada && "opacity-55"
                         )}
+                        style={{
+                          ...style,
+                          top: ((ini - INICIO_MIN) / 60) * ALTURA_HORA + 1.5,
+                          height: Math.max(20, altura),
+                          left: `calc(${coluna * largura}% + 3px)`,
+                          width: `calc(${largura}% - 6px)`,
+                        }}
                       >
-                        {e.titulo}
-                      </p>
-                      {e.subtitulo && (
-                        <p className="truncate text-muted-foreground">{e.subtitulo}</p>
-                      )}
-                      <p className="truncate opacity-70">
-                        {e.horaInicio}–{e.horaFim}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            );
-          })}
+                        <span className="flex items-center gap-1">
+                          {n === 1 && altura >= 40 && (
+                            <span
+                              className="flex size-[18px] shrink-0 items-center justify-center rounded-full text-[8px] font-bold"
+                              style={{ background: cor.av, color: cor.fg }}
+                            >
+                              {iniciais(e.titulo)}
+                            </span>
+                          )}
+                          <span className={cn("truncate font-semibold", cancelada && "line-through")}>
+                            {e.titulo}
+                          </span>
+                        </span>
+                        {altura >= 34 && (
+                          <span className="mt-0.5 block truncate opacity-85">
+                            {e.horaInicio}–{e.horaFim}
+                          </span>
+                        )}
+                        {altura >= 52 && e.subtitulo && (
+                          <span className="block truncate opacity-75">{e.subtitulo}</span>
+                        )}
+                        {selo && altura >= 76 && (
+                          <span className="absolute bottom-1.5 left-1.5 rounded-[3px] bg-card/90 px-1 py-px text-[9px] font-semibold uppercase tracking-wide">
+                            {selo}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+
+                  {ehHoje && agoraMin >= INICIO_MIN && agoraMin < FIM_MIN && (
+                    <div
+                      aria-hidden
+                      className="pointer-events-none absolute inset-x-0 z-[5] h-0.5 bg-brand"
+                      style={{ top: ((agoraMin - INICIO_MIN) / 60) * ALTURA_HORA }}
+                    >
+                      <span className="absolute -left-1 -top-1 size-2.5 rounded-full bg-brand" />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
