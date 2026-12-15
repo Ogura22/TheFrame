@@ -35,6 +35,8 @@ import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
 import { WeekView } from "@/components/agenda/week-view";
 import { MonthView } from "@/components/agenda/month-view";
+import { DayView } from "@/components/agenda/day-view";
+import { mapaCoresSalas, type CorSala } from "@/lib/cores-salas";
 import { ViewSwitcher } from "@/components/agenda/view-switcher";
 import { toISODate, type EventoAgenda, type ModoVisaoAgenda } from "@/lib/agenda-types";
 import {
@@ -152,6 +154,7 @@ export default function MinhasReservasPage() {
   const [etapaCancelamento, setEtapaCancelamento] = useState<"sugestao" | "confirmar">("sugestao");
   const [politicaGeral, setPoliticaGeral] = useState<number | null>(null);
   const [detalhe, setDetalhe] = useState<ReservaView | null>(null);
+  const [coresSalas, setCoresSalas] = useState<Map<string, CorSala>>(new Map());
   const [visao, setVisao] = useState<"lista" | ModoVisaoAgenda>("lista");
   const [diaSelecionado, setDiaSelecionado] = useState(new Date());
 
@@ -175,6 +178,13 @@ export default function MinhasReservasPage() {
       .eq("espaco_id", espacoId)
       .maybeSingle()
       .then(({ data }) => setPoliticaGeral(data?.horas_antecedencia_gratuita ?? null));
+    // Mesma ordem da tela de Salas do anfitrião, para as cores baterem.
+    supabase
+      .from("salas")
+      .select("id")
+      .eq("espaco_id", espacoId)
+      .order("created_at")
+      .then(({ data }) => setCoresSalas(mapaCoresSalas(data ?? [])));
   }, [espacoId]);
 
   async function carregarReservas(verificarPagamentos = true) {
@@ -290,13 +300,14 @@ export default function MinhasReservasPage() {
     horaInicio: r.hora_inicio.slice(0, 5),
     horaFim: r.hora_fim.slice(0, 5),
     titulo: r.sala_nome,
+    subtitulo: r.itens.length
+      ? r.itens.map((i) => `${i.nome} x${i.quantidade}`).join(", ")
+      : undefined,
     status: r.status,
     canceladaPeloAnfitriao: canceladaPeloAnfitriao(r),
+    cor: coresSalas.get(r.sala_id),
+    aguardando: !r.pago,
   }));
-
-  const doDiaSelecionado = lista
-    .filter((r) => r.dia === toISODate(diaSelecionado))
-    .sort((a, b) => a.hora_inicio.localeCompare(b.hora_inicio));
 
   function selecionarEvento(id: string) {
     const r = lista.find((x) => x.id === id);
@@ -543,52 +554,20 @@ export default function MinhasReservasPage() {
       )}
 
       {visao === "dia" && (
-        <div className="mt-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="icon-sm"
-                onClick={() =>
-                  setDiaSelecionado(
-                    new Date(diaSelecionado.getTime() - 86400000)
-                  )
-                }
-              >
-                ‹
-              </Button>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                onClick={() =>
-                  setDiaSelecionado(
-                    new Date(diaSelecionado.getTime() + 86400000)
-                  )
-                }
-              >
-                ›
-              </Button>
-              <span className="ml-2 text-sm font-medium first-letter:uppercase">
-                {diaSelecionado.toLocaleDateString("pt-BR", {
-                  weekday: "long",
-                  day: "2-digit",
-                  month: "long",
-                })}
-              </span>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => setDiaSelecionado(new Date())}>
-              Hoje
-            </Button>
-          </div>
-          {doDiaSelecionado.length === 0 ? (
-            <p className="py-10 text-center text-sm text-muted-foreground">
-              Nenhuma reserva neste dia.
-            </p>
-          ) : (
-            doDiaSelecionado.map((r) => (
-              <ReservaCard key={r.id} r={r} podeAgir={r.dia >= hojeISO && r.status !== "cancelada"} />
-            ))
-          )}
+        <div className="mt-4">
+          <DayView
+            date={diaSelecionado}
+            onDateChange={setDiaSelecionado}
+            eventos={eventos}
+            onSelect={selecionarEvento}
+            vazio={
+              toISODate(diaSelecionado) >= hojeISO && (
+                <Button size="sm" render={<Link href="/cliente" />}>
+                  Reservar uma sala
+                </Button>
+              )
+            }
+          />
         </div>
       )}
 

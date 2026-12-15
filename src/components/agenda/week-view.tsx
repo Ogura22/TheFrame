@@ -14,25 +14,25 @@ import {
 } from "@/lib/agenda-types";
 
 // Mesmo horário de funcionamento da visão de Dia (07h–24h).
-const HORA_INI = 7;
-const HORA_FIM = 24;
+export const HORA_INI = 7;
+export const HORA_FIM = 24;
 const ALTURA_HORA = 48;
 const INICIO_MIN = HORA_INI * 60;
 const FIM_MIN = HORA_FIM * 60;
 const HORAS = Array.from({ length: HORA_FIM - HORA_INI }, (_, i) => HORA_INI + i);
 
-function minutos(hora: string) {
+export function minutos(hora: string) {
   const [h, m] = hora.split(":").map(Number);
   // "00:00" como fim significa meia-noite do mesmo dia.
   return h === 0 && m === 0 ? 24 * 60 : h * 60 + m;
 }
 
-function iniciais(nome: string) {
+export function iniciais(nome: string) {
   const p = nome.replace(/^(dr|dra)\.?\s+/i, "").trim().split(/\s+/);
   return ((p[0]?.[0] ?? "") + (p[1]?.[0] ?? "")).toUpperCase();
 }
 
-interface EventoPosicionado {
+export interface EventoPosicionado {
   evento: EventoAgenda;
   ini: number;
   fim: number;
@@ -46,7 +46,7 @@ interface EventoPosicionado {
  * cada um vai para a primeira coluna livre do grupo, e todos do grupo dividem
  * a largura do dia pelo número de colunas usadas.
  */
-function posicionar(eventos: EventoAgenda[]): EventoPosicionado[] {
+export function posicionar(eventos: EventoAgenda[]): EventoPosicionado[] {
   const ordenados = eventos
     .map((e) => ({
       evento: e,
@@ -87,7 +87,7 @@ function posicionar(eventos: EventoAgenda[]): EventoPosicionado[] {
   return resultado;
 }
 
-function useAgora() {
+export function useAgora() {
   const [agora, setAgora] = useState(() => new Date());
   useEffect(() => {
     const t = setInterval(() => setAgora(new Date()), 60_000);
