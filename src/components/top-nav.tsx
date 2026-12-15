@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { LogOut, UserRound } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -197,9 +197,20 @@ export function TopNav() {
             </Badge>
           )}
 
+          {tipo === "cliente" && (
+            <Button
+              variant="outline"
+              className="mt-2 w-full"
+              render={<Link href="/cliente/perfil" onClick={() => setPerfilOpen(false)} />}
+            >
+              <UserRound className="size-4" />
+              Meu perfil
+            </Button>
+          )}
+
           <Button
             variant="outline"
-            className="mt-2 w-full"
+            className="w-full"
             disabled={saindo}
             onClick={sair}
           >

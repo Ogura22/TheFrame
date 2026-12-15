@@ -14,13 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
-import { PlanosConteudo } from "@/components/planos-conteudo";
 import { createClient } from "@/lib/supabase/client";
 import { enviarRedefinicaoSenha } from "@/lib/reset-password";
 import type { PerfilDb } from "@/lib/db-types";
@@ -143,16 +136,10 @@ export default function PerfilPage() {
     <div className="mx-auto max-w-2xl px-4 py-8 sm:px-6">
       <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Perfil</h1>
       <p className="mt-1 text-sm text-muted-foreground">
-        Seus dados e o plano que rege suas reservas neste espaço.
+        Seus dados de cadastro neste espaço.
       </p>
 
-      <Tabs defaultValue="conta" className="mt-6">
-        <TabsList>
-          <TabsTrigger value="conta">Conta</TabsTrigger>
-          <TabsTrigger value="planos">Planos</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="conta" className="mt-5">
+      <div className="mt-6">
       {incompleto && (
         <p className="mb-5 rounded-md border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           Seu cadastro está incompleto. Preencha todos os campos abaixo e salve.
@@ -311,12 +298,7 @@ export default function PerfilPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-        </TabsContent>
-
-        <TabsContent value="planos" className="mt-5">
-          <PlanosConteudo />
-        </TabsContent>
-      </Tabs>
+      </div>
     </div>
   );
 }

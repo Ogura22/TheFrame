@@ -4,13 +4,6 @@ import { useEffect, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import {
   comissaoLabelPorTipoDb,
@@ -128,90 +121,110 @@ export function PlanosConteudo() {
     );
   }
 
+  if (planos.length === 0) {
+    return (
+      <p className="py-10 text-center text-sm text-muted-foreground">
+        Nenhum plano disponível ainda.
+      </p>
+    );
+  }
+
   return (
     <div>
-      <div className="space-y-3">
+      <div
+        className={cn(
+          "grid items-stretch gap-4",
+          planos.length >= 3 ? "md:grid-cols-3" : planos.length === 2 ? "md:grid-cols-2" : "mx-auto max-w-sm"
+        )}
+      >
         {planos.map((p) => {
           const ativo = p.id === planoAtivoId;
           const info = tiposPlanoInfoDb[p.tipo];
+          const nomesItens = (p.itens_inclusos_ids ?? [])
+            .map((id) => itens.find((i) => i.id === id)?.nome)
+            .filter(Boolean);
+          const caracteristicas = [
+            p.horas_incluidas ? `${p.horas_incluidas}h incluídas por mês` : null,
+            p.recorrencia
+              ? `Toda ${p.recorrencia.diaSemana.toLowerCase()}, ${p.recorrencia.horaInicio}–${p.recorrencia.horaFim} · ${p.recorrencia.sala}`
+              : null,
+            nomesItens.length ? `Inclui ${nomesItens.join(", ")}` : null,
+            `Mínimo de ${p.horas_minimas}h por reserva`,
+            p.horas_antecedencia_remarcacao !== null
+              ? `Remarcação grátis até ${p.horas_antecedencia_remarcacao}h antes`
+              : "Remarcação conforme a política do espaço",
+            p.tipo === "avulso" ? "Sem compromisso mensal" : "Cobrança mensal no cartão",
+          ].filter((c): c is string => !!c);
+
           return (
-            <Card key={p.id} className={cn(ativo && "ring-2 ring-primary ring-offset-0")}>
-              <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <CardTitle className="text-base">{p.nome}</CardTitle>
-                    <Badge variant="secondary" className="text-[10px]">
-                      {info.label}
-                    </Badge>
-                  </div>
-                  <CardDescription className="mt-1">{info.descricao}</CardDescription>
-                </div>
-                {ativo && (
-                  <Badge className="shrink-0 gap-1">
-                    <Check className="size-3" />
-                    Ativo
-                  </Badge>
+            <div
+              key={p.id}
+              className={cn(
+                "relative flex flex-col rounded-xl border bg-card p-6 shadow-sm transition-shadow hover:shadow-md",
+                ativo && "border-brand ring-2 ring-brand"
+              )}
+            >
+              {ativo && (
+                <span className="absolute -top-3 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-brand px-3 py-1 text-[11px] font-semibold text-white shadow-sm">
+                  <Check className="size-3" />
+                  Seu plano atual
+                </span>
+              )}
+
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-lg font-semibold">{p.nome}</h3>
+                <Badge variant="secondary" className="text-[10px]">
+                  {info.label}
+                </Badge>
+              </div>
+              <p className="mt-1 min-h-10 text-sm text-muted-foreground">{info.descricao}</p>
+
+              <div className="mt-5 flex items-baseline gap-1">
+                {p.tipo === "fixo" && p.valor === 0 ? (
+                  <span className="text-2xl font-bold tracking-tight">Sob consulta</span>
+                ) : p.valor === 0 ? (
+                  <span className="text-3xl font-bold tracking-tight">Grátis</span>
+                ) : (
+                  <>
+                    <span className="text-3xl font-bold tracking-tight">{formatCurrency(p.valor)}</span>
+                    <span className="text-sm text-muted-foreground">/mês</span>
+                  </>
                 )}
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <p className="text-lg font-semibold">
-                  {p.valor === 0 ? "Sem mensalidade" : formatCurrency(p.valor)}
-                  {p.valor > 0 && (
-                    <span className="text-sm font-normal text-muted-foreground">/mês</span>
-                  )}
-                </p>
-                {p.horas_incluidas && (
-                  <p className="text-sm text-muted-foreground">
-                    {p.horas_incluidas}h incluídas por mês
-                  </p>
-                )}
-                {p.recorrencia && (
-                  <p className="text-sm text-muted-foreground">
-                    Toda {p.recorrencia.diaSemana.toLowerCase()},{" "}
-                    {p.recorrencia.horaInicio}–{p.recorrencia.horaFim} · {p.recorrencia.sala}
-                  </p>
-                )}
-                {p.itens_inclusos_ids && p.itens_inclusos_ids.length > 0 && (
-                  <p className="text-sm text-muted-foreground">
-                    Inclui:{" "}
-                    {p.itens_inclusos_ids
-                      .map((id) => itens.find((i) => i.id === id)?.nome)
-                      .filter(Boolean)
-                      .join(", ")}
-                  </p>
-                )}
-                <p className="text-xs text-muted-foreground">
-                  Mínimo de {p.horas_minimas}h por reserva
-                  {p.horas_antecedencia_remarcacao !== null &&
-                    ` · remarcação grátis até ${p.horas_antecedencia_remarcacao}h antes`}
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Comissão da plataforma: {comissaoLabelPorTipoDb(p.tipo)}
-                </p>
-                {!ativo && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="mt-1"
-                    disabled={processando}
-                    onClick={() => assinar(p)}
-                  >
-                    {p.tipo === "avulso" ? "Usar avulso" : "Assinar este plano"}
-                  </Button>
-                )}
-              </CardContent>
-            </Card>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {p.tipo === "avulso" ? "Paga só pelas horas que reservar" : "Renovação automática"}
+              </p>
+
+              <Button
+                className="mt-5 w-full"
+                variant={ativo ? "outline" : "default"}
+                disabled={ativo || processando}
+                onClick={() => assinar(p)}
+              >
+                {ativo ? "Plano atual" : p.tipo === "avulso" ? "Usar avulso" : "Assinar este plano"}
+              </Button>
+
+              <ul className="mt-6 flex-1 space-y-2.5 border-t pt-5 text-sm">
+                {caracteristicas.map((c) => (
+                  <li key={c} className="flex items-start gap-2">
+                    <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full bg-brand/10 text-brand">
+                      <Check className="size-3" />
+                    </span>
+                    <span>{c}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <p className="mt-5 text-[11px] text-muted-foreground">
+                Taxas da plataforma: {comissaoLabelPorTipoDb(p.tipo)}
+              </p>
+            </div>
           );
         })}
-        {planos.length === 0 && (
-          <p className="py-10 text-center text-sm text-muted-foreground">
-            Nenhum plano disponível ainda.
-          </p>
-        )}
       </div>
 
       {assinaturaAtual && planoAtivoId === assinaturaAtual.plano_id && (
-        <p className="mt-4 text-center text-xs text-muted-foreground">
+        <p className="mt-6 text-center text-xs text-muted-foreground">
           Próxima cobrança em{" "}
           {assinaturaAtual.proxima_cobranca &&
             new Date(`${assinaturaAtual.proxima_cobranca}T00:00:00`).toLocaleDateString(

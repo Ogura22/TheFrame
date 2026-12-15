@@ -2,17 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarCheck, CalendarPlus, ShoppingBag, User } from "lucide-react";
+import { BadgeCheck, CalendarCheck, CalendarPlus, ShoppingBag } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { CartProvider } from "@/lib/cart-context";
 import { ReservationProvider } from "@/lib/reservation-context";
 import { EspacoProvider } from "@/lib/espaco-context";
 
 const links = [
-  { href: "/cliente/perfil", label: "Perfil", icon: User },
   { href: "/cliente", label: "Reservar", icon: CalendarPlus },
   { href: "/cliente/reservas", label: "Minhas Reservas", icon: CalendarCheck },
   { href: "/cliente/itens", label: "Itens", icon: ShoppingBag },
+  { href: "/cliente/planos", label: "Planos", icon: BadgeCheck },
 ];
 
 export function ClienteShell({
