@@ -13,7 +13,8 @@ export function ViewSwitcher({
   modo,
   onChange,
 }: {
-  modo: ModoVisaoAgenda;
+  /** null: nenhuma das três (ex.: a página está na lista). */
+  modo: ModoVisaoAgenda | null;
   onChange: (m: ModoVisaoAgenda) => void;
 }) {
   return (

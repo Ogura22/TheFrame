@@ -155,7 +155,7 @@ export default function MinhasReservasPage() {
   const [politicaGeral, setPoliticaGeral] = useState<number | null>(null);
   const [detalhe, setDetalhe] = useState<ReservaView | null>(null);
   const [coresSalas, setCoresSalas] = useState<Map<string, CorSala>>(new Map());
-  const [visao, setVisao] = useState<"lista" | ModoVisaoAgenda>("lista");
+  const [visao, setVisao] = useState<"lista" | ModoVisaoAgenda>("dia");
   const [diaSelecionado, setDiaSelecionado] = useState(new Date());
 
   useEffect(() => {
@@ -507,7 +507,7 @@ export default function MinhasReservasPage() {
 
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <ViewSwitcher
-          modo={visao === "lista" ? "dia" : visao}
+          modo={visao === "lista" ? null : visao}
           onChange={setVisao}
         />
         <button
