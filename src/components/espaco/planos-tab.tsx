@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Plus, Trash2, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,8 @@ import {
 } from "@/lib/db-types";
 import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
+import { toISODate } from "@/lib/agenda-types";
+import { AssinantesCard, type AssinanteView } from "@/components/espaco/assinantes-card";
 
 const diasSemana = [
   "Segunda-feira",
@@ -302,6 +304,8 @@ export function PlanosTab() {
   const [tiposHabilitados, setTiposHabilitados] = useState<TipoPlanoDb[]>(["avulso"]);
   const [carregando, setCarregando] = useState(true);
   const [novoOpen, setNovoOpen] = useState(false);
+  const [assinaturas, setAssinaturas] = useState<AssinanteView[]>([]);
+  const [erroRemover, setErroRemover] = useState<string | null>(null);
 
   useEffect(() => {
     const supabase = createClient();
@@ -310,14 +314,33 @@ export function PlanosTab() {
       supabase.from("salas").select("*").eq("espaco_id", espacoId),
       supabase.from("itens").select("*").eq("espaco_id", espacoId),
       supabase.from("espacos").select("tipos_plano_habilitados").eq("id", espacoId).single(),
-    ]).then(([planosRes, salasRes, itensRes, espacoRes]) => {
-      setLista(planosRes.data ?? []);
+    ]).then(async ([planosRes, salasRes, itensRes, espacoRes]) => {
+      const planos = planosRes.data ?? [];
+      setLista(planos);
       setSalas(salasRes.data ?? []);
       setItens(itensRes.data ?? []);
       setTiposHabilitados(espacoRes.data?.tipos_plano_habilitados ?? ["avulso"]);
+
+      // Assinaturas em andamento dos planos deste espaço (as encerradas ficam de fora).
+      const ids = planos.map((p) => p.id);
+      const hoje = toISODate(new Date());
+      const { data: subs } = ids.length
+        ? await supabase
+            .from("assinaturas")
+            .select("*, perfis:cliente_id(nome, celular, email)")
+            .in("plano_id", ids)
+            .in("status", ["pendente", "ativa", "inadimplente"])
+            .order("created_at", { ascending: false })
+        : { data: [] };
+      setAssinaturas(
+        ((subs ?? []) as AssinanteView[]).filter((a) => !a.encerra_em || a.encerra_em > hoje)
+      );
       setCarregando(false);
     });
   }, [espacoId]);
+
+  const assinantesPorPlano = (id: string) =>
+    assinaturas.filter((a) => a.plano_id === id || a.proximo_plano_id === id).length;
 
   async function criar(dados: Omit<PlanoDb, "id" | "espaco_id" | "created_at">) {
     const supabase = createClient();
@@ -330,9 +353,23 @@ export function PlanosTab() {
   }
 
   async function remover(id: string) {
+    setErroRemover(null);
     const supabase = createClient();
     const { error } = await supabase.from("planos").delete().eq("id", id);
-    if (!error) setLista((l) => l.filter((p) => p.id !== id));
+    if (error) {
+      // Assinaturas antigas (encerradas) ainda apontam para o plano.
+      setErroRemover(
+        "Este plano já teve assinantes e não pode ser excluído. Use o ícone do olho para ocultá-lo de novos clientes."
+      );
+      return;
+    }
+    setLista((l) => l.filter((p) => p.id !== id));
+  }
+
+  async function alternarAtivo(p: PlanoDb) {
+    setLista((l) => l.map((x) => (x.id === p.id ? { ...x, ativo: !p.ativo } : x)));
+    const supabase = createClient();
+    await supabase.from("planos").update({ ativo: !p.ativo }).eq("id", p.id);
   }
 
   async function atualizarRegra(
@@ -348,6 +385,7 @@ export function PlanosTab() {
   const podeCriar = tiposHabilitados.some((t) => t !== "avulso");
 
   return (
+    <div className="space-y-4">
     <Card>
       <CardHeader className="flex flex-row items-center justify-between space-y-0">
         <div>
@@ -380,6 +418,11 @@ export function PlanosTab() {
                     <Badge variant="secondary" className="text-[10px]">
                       {tiposPlanoInfoDb[p.tipo].label}
                     </Badge>
+                    {!p.ativo && (
+                      <Badge variant="outline" className="text-[10px] text-muted-foreground">
+                        Oculto para novos clientes
+                      </Badge>
+                    )}
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {p.valor === 0 ? "Sem mensalidade" : `${formatCurrency(p.valor)}/mês`}
@@ -400,16 +443,46 @@ export function PlanosTab() {
                     </p>
                   )}
                 </div>
-                {p.tipo !== "avulso" && (
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:text-destructive"
-                    onClick={() => remover(p.id)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
-                )}
+                <div className="flex shrink-0 items-center gap-2">
+                  {p.tipo !== "avulso" && (
+                    <Badge variant="outline" className="gap-1 text-[11px]">
+                      <Users className="size-3" />
+                      {assinantesPorPlano(p.id)}{" "}
+                      {assinantesPorPlano(p.id) === 1 ? "assinante" : "assinantes"}
+                    </Badge>
+                  )}
+                  {p.tipo !== "avulso" && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground"
+                      title={
+                        p.ativo
+                          ? "Ocultar para novos clientes (quem já assina continua)"
+                          : "Mostrar para novos clientes"
+                      }
+                      onClick={() => alternarAtivo(p)}
+                    >
+                      {p.ativo ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
+                    </Button>
+                  )}
+                  {p.tipo !== "avulso" && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      className="text-muted-foreground hover:text-destructive"
+                      disabled={assinantesPorPlano(p.id) > 0}
+                      title={
+                        assinantesPorPlano(p.id) > 0
+                          ? "Há clientes assinando este plano"
+                          : "Excluir plano"
+                      }
+                      onClick={() => remover(p.id)}
+                    >
+                      <Trash2 className="size-4" />
+                    </Button>
+                  )}
+                </div>
               </div>
 
               <div className="flex flex-wrap items-end gap-3 rounded-md border bg-muted/30 p-2.5">
@@ -454,6 +527,9 @@ export function PlanosTab() {
             Nenhum plano cadastrado ainda.
           </p>
         )}
+        {erroRemover && (
+          <p className="pt-3 text-sm text-destructive">{erroRemover}</p>
+        )}
       </CardContent>
 
       <NovoPlanoDialog
@@ -465,5 +541,8 @@ export function PlanosTab() {
         onCriar={criar}
       />
     </Card>
+
+    <AssinantesCard assinaturas={assinaturas} planos={lista} carregando={carregando} />
+    </div>
   );
 }

@@ -44,7 +44,7 @@ async function buscarDados(espacoId: string) {
   } = await supabase.auth.getUser();
 
   const [planosRes, itensRes, assinaturaRes, perfilRes] = await Promise.all([
-    supabase.from("planos").select("*").eq("espaco_id", espacoId).eq("ativo", true).order("tipo"),
+    supabase.from("planos").select("*").eq("espaco_id", espacoId).order("tipo"),
     supabase.from("itens").select("*").eq("espaco_id", espacoId),
     user
       ? supabase
@@ -66,8 +66,10 @@ async function buscarDados(espacoId: string) {
   if (assinatura?.encerra_em && assinatura.encerra_em <= toISODate(new Date())) {
     assinatura = null;
   }
+  // Planos ocultos pelo espaço só aparecem para quem já assina (ou vai assinar).
+  const meus = [assinatura?.plano_id, assinatura?.proximo_plano_id];
   return {
-    planos: (planosRes.data ?? []) as PlanoDb[],
+    planos: ((planosRes.data ?? []) as PlanoDb[]).filter((p) => p.ativo || meus.includes(p.id)),
     itens: (itensRes.data ?? []) as ItemDb[],
     assinatura,
     temCpf: !!(perfilRes.data as { cpf: string | null } | null)?.cpf,
