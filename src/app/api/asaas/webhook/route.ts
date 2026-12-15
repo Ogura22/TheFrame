@@ -6,6 +6,11 @@ import {
   confirmarPagamento,
   registrarEstorno,
 } from "@/lib/pagamentos";
+import {
+  confirmarPagamentoAssinatura,
+  registrarAtrasoAssinatura,
+  registrarEstornoAssinatura,
+} from "@/lib/assinaturas";
 
 // Configure no painel do Asaas (Integrações → Webhooks):
 //   URL:   https://<seu-dominio>/api/asaas/webhook
@@ -27,13 +32,35 @@ export async function POST(request: NextRequest) {
 
   const evento = (await request.json().catch(() => null)) as {
     event?: string;
-    payment?: { id?: string };
+    payment?: { id?: string; subscription?: string | null; dueDate?: string | null };
   } | null;
   const paymentId = evento?.payment?.id;
   if (!evento?.event || !paymentId) return NextResponse.json({ ok: true });
 
   const admin = createAdminClient();
+  const subscription = evento.payment?.subscription;
   try {
+    // Mensalidade de plano (cobrança gerada por uma assinatura do Asaas).
+    if (subscription) {
+      switch (evento.event) {
+        case "PAYMENT_RECEIVED":
+        case "PAYMENT_CONFIRMED":
+          await confirmarPagamentoAssinatura(admin, {
+            id: paymentId,
+            subscription,
+            dueDate: evento.payment?.dueDate,
+          });
+          break;
+        case "PAYMENT_OVERDUE":
+          await registrarAtrasoAssinatura(admin, subscription);
+          break;
+        case "PAYMENT_REFUNDED":
+          await registrarEstornoAssinatura(admin, subscription);
+          break;
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     switch (evento.event) {
       case "PAYMENT_RECEIVED":
       case "PAYMENT_CONFIRMED":

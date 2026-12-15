@@ -57,7 +57,7 @@ import { Label } from "@/components/ui/label";
 const HORARIOS = HORARIOS_RESERVA;
 
 type ItemReservaView = { nome: string; quantidade: number; preco_unitario: number };
-type ReservaView = ReservaDb & { sala_nome: string; itens: ItemReservaView[] };
+type ReservaView = ReservaDb & { sala_nome: string; sala_valor_hora: number; itens: ItemReservaView[] };
 
 interface PreviaCancelamento {
   valorPago: number;
@@ -200,12 +200,12 @@ export default function MinhasReservasPage() {
 
     const { data } = await supabase
       .from("reservas")
-      .select("*, salas(nome), reserva_itens(quantidade, preco_unitario, itens(nome))")
+      .select("*, salas(nome, valor_hora), reserva_itens(quantidade, preco_unitario, itens(nome))")
       .eq("cliente_id", user.id)
       .order("dia", { ascending: false });
 
     const linhas = (data ?? []) as unknown as (ReservaDb & {
-      salas: { nome: string } | null;
+      salas: { nome: string; valor_hora: number } | null;
       reserva_itens: { quantidade: number; preco_unitario: number; itens: { nome: string } | null }[] | null;
     })[];
     const agora = new Date();
@@ -217,6 +217,7 @@ export default function MinhasReservasPage() {
             ? "cancelada"
             : r.status,
         sala_nome: r.salas?.nome ?? "Sala",
+        sala_valor_hora: r.salas?.valor_hora ?? 0,
         itens: (r.reserva_itens ?? []).map((ri) => ({
           nome: ri.itens?.nome ?? "Item",
           quantidade: ri.quantidade,
@@ -288,11 +289,18 @@ export default function MinhasReservasPage() {
   const horasAtuais = reagendando
     ? horasEntre(reagendando.hora_inicio.slice(0, 5), reagendando.hora_fim.slice(0, 5))
     : 0;
-  const valorHoraReagendando = reagendando ? reagendando.valor / horasAtuais : 0;
+  // Reserva coberta pelo plano: horas extras pelo valor normal da sala e
+  // reduzir a duração não gera diferença (mesma regra do servidor).
+  const usouPlano = (reagendando?.horas_plano ?? 0) > 0;
+  const valorHoraReagendando = reagendando
+    ? usouPlano
+      ? reagendando.sala_valor_hora
+      : reagendando.valor / horasAtuais
+    : 0;
   const horasExtras = horasNovoRange - horasAtuais;
   const diferenca = horasExtras > 0 ? calcularReserva(horasExtras, valorHoraReagendando) : null;
   const salaNaoUsada =
-    horasExtras < 0 ? centavos(valorHoraReagendando * -horasExtras) : 0;
+    horasExtras < 0 && !usouPlano ? centavos(valorHoraReagendando * -horasExtras) : 0;
 
   const eventos: EventoAgenda[] = lista.map((r) => ({
     id: r.id,
@@ -681,6 +689,12 @@ export default function MinhasReservasPage() {
                   <Separator />
 
                   <div className="space-y-1.5">
+                    {r.horas_plano > 0 && (
+                      <div className="flex justify-between text-emerald-700">
+                        <span>Horas do plano ({formatDuracao(r.horas_plano)})</span>
+                        <span>Incluso</span>
+                      </div>
+                    )}
                     <div className="flex justify-between text-muted-foreground">
                       <span>Sala</span>
                       <span>{formatCurrency(r.valor)}</span>

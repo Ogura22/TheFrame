@@ -32,7 +32,13 @@ import { useCart } from "@/lib/cart-context";
 import { useReservation } from "@/lib/reservation-context";
 import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
-import { getPlanoAtivo } from "@/lib/plano-ativo";
+import {
+  getAssinaturaVigente,
+  getPlanoAtivo,
+  horasCobertas,
+  type AssinaturaVigente,
+} from "@/lib/plano-ativo";
+import { useRouter } from "next/navigation";
 import {
   HORARIOS_RESERVA,
   PASSO_RESERVA_MIN,
@@ -95,6 +101,8 @@ export default function ClientePage() {
   const [itens, setItens] = useState<ItemDb[]>([]);
   const [bloqueados, setBloqueados] = useState<string[]>([]);
   const [planoAtivo, setPlanoAtivo] = useState<PlanoDb | null>(null);
+  const [assinatura, setAssinatura] = useState<AssinaturaVigente | null>(null);
+  const router = useRouter();
 
   useEffect(() => {
     const supabase = createClient();
@@ -119,6 +127,7 @@ export default function ClientePage() {
     supabase.auth.getUser().then(({ data }) => {
       if (!data.user) return;
       getPlanoAtivo(espacoId, data.user.id).then(setPlanoAtivo);
+      getAssinaturaVigente(data.user.id).then(setAssinatura);
       supabase
         .from("perfis")
         .select("cpf")
@@ -164,9 +173,12 @@ export default function ClientePage() {
         .filter((e) => e.item),
     [itemsCart, itens]
   );
+  // Plano Flex: horas do pacote cobrem a reserva; só o excedente é cobrado.
+  const horasPlano = horasCobertas(assinatura, horas);
+  const semCobranca = horas > 0 && horasPlano === horas && itensSelecionados.length === 0;
   const { valorBase, comissao, taxaGateway, total, itensTotal, totalGeral } =
     calcularReserva(
-      horas,
+      horas - horasPlano,
       sala?.valor_hora ?? 0,
       itensSelecionados.map(({ item, qty }) => ({ preco: item.preco, quantidade: qty }))
     );
@@ -192,8 +204,16 @@ export default function ClientePage() {
       }),
     }).catch(() => null);
     const corpo = (await resposta?.json().catch(() => null)) as
-      | { url?: string; erro?: string }
+      | { url?: string; confirmada?: boolean; erro?: string }
       | null;
+
+    // Coberta pelas horas do plano: confirmada sem pagamento.
+    if (resposta?.ok && corpo?.confirmada) {
+      clearCart();
+      resetReserva();
+      router.push("/cliente/reservas");
+      return;
+    }
 
     if (!resposta?.ok || !corpo?.url) {
       setErro(corpo?.erro ?? "Não foi possível iniciar o pagamento. Tente novamente.");
@@ -348,9 +368,16 @@ export default function ClientePage() {
                 <span>{horas > 0 ? formatDuracao(horas) : "—"}</span>
               </div>
               <Separator className="my-2" />
+              {horasPlano > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Horas do plano ({formatDuracao(horasPlano)})</span>
+                  <span>Incluso</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-muted-foreground">
-                  Valor ({formatCurrency(sala?.valor_hora ?? 0)}/h)
+                  {horasPlano > 0 ? `Horas extras (${formatDuracao(horas - horasPlano)})` : "Valor"} (
+                  {formatCurrency(sala?.valor_hora ?? 0)}/h)
                 </span>
                 <span>{formatCurrency(valorBase)}</span>
               </div>
@@ -434,6 +461,12 @@ export default function ClientePage() {
 
             <Separator />
 
+            {horasPlano > 0 && (
+              <div className="flex justify-between text-emerald-700">
+                <span>Horas do plano ({formatDuracao(horasPlano)})</span>
+                <span>Incluso</span>
+              </div>
+            )}
             <div className="flex justify-between text-muted-foreground">
               <span>Locação da sala</span>
               <span>{formatCurrency(total)}</span>
@@ -478,6 +511,13 @@ export default function ClientePage() {
 
             <Separator />
 
+            {semCobranca ? (
+              <p className="rounded-md bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                Esta reserva é coberta pelas horas do seu plano: não há pagamento.
+                Ela é confirmada na hora.
+              </p>
+            ) : (
+            <>
             <div>
               <p className="mb-2 font-medium">Forma de pagamento</p>
               <div className="grid grid-cols-2 gap-2">
@@ -525,16 +565,18 @@ export default function ClientePage() {
               O horário fica reservado por 30 minutos enquanto você conclui o
               pagamento.
             </p>
+            </>
+            )}
 
             {erro && <p className="text-sm text-destructive">{erro}</p>}
           </div>
 
           <DialogFooter>
             <Button
-              disabled={!temCpf && cpf.replace(/\D/g, "").length !== 11}
+              disabled={!semCobranca && !temCpf && cpf.replace(/\D/g, "").length !== 11}
               onClick={() => setTermosOpen(true)}
             >
-              Seguir para o pagamento
+              {semCobranca ? "Confirmar reserva" : "Seguir para o pagamento"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -544,7 +586,15 @@ export default function ClientePage() {
         open={termosOpen}
         onOpenChange={setTermosOpen}
         onConfirm={finalizarReserva}
-        confirmLabel={enviando ? "Gerando pagamento..." : "Aceitar e ir para o pagamento"}
+        confirmLabel={
+          enviando
+            ? semCobranca
+              ? "Confirmando..."
+              : "Gerando pagamento..."
+            : semCobranca
+              ? "Aceitar e confirmar"
+              : "Aceitar e ir para o pagamento"
+        }
       />
     </div>
   );

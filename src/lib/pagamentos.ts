@@ -7,6 +7,7 @@ import {
   excluirCobrancaAsaas,
 } from "@/lib/asaas";
 import { filtroReservaAtiva } from "@/lib/agenda-types";
+import { ajustarHorasPlano, assinaturaVigente } from "@/lib/assinaturas";
 // Blocos de 1 h, os mesmos da tela; o servidor recusa horários fora deles.
 export { HORARIOS_RESERVA, FINS_RESERVA } from "@/lib/mock-data";
 
@@ -44,14 +45,8 @@ export async function existeConflito(
 
 /** Mínimo de horas por reserva: do plano ativo do cliente, senão do plano avulso do espaço. */
 export async function horasMinimasDoCliente(admin: Admin, clienteId: string, espacoId: string) {
-  const { data: assinatura } = await admin
-    .from("assinaturas")
-    .select("planos(horas_minimas)")
-    .eq("cliente_id", clienteId)
-    .eq("status", "ativa")
-    .maybeSingle();
-  const doPlano = (assinatura?.planos as unknown as { horas_minimas: number } | null)
-    ?.horas_minimas;
+  const assinatura = await assinaturaVigente(admin, clienteId);
+  const doPlano = assinatura?.planos?.horas_minimas;
   if (doPlano != null) return doPlano;
 
   const { data: avulso } = await admin
@@ -69,15 +64,8 @@ export async function horasMinimasDoCliente(admin: Admin, clienteId: string, esp
  * cancelamento do espaço (padrão 48h).
  */
 export async function horasLimiteRemarcacao(admin: Admin, clienteId: string, espacoId: string) {
-  const { data: assinatura } = await admin
-    .from("assinaturas")
-    .select("planos(horas_antecedencia_remarcacao)")
-    .eq("cliente_id", clienteId)
-    .eq("status", "ativa")
-    .maybeSingle();
-  const doPlano = (
-    assinatura?.planos as unknown as { horas_antecedencia_remarcacao: number | null } | null
-  )?.horas_antecedencia_remarcacao;
+  const assinatura = await assinaturaVigente(admin, clienteId);
+  const doPlano = assinatura?.planos?.horas_antecedencia_remarcacao;
   if (doPlano != null) return doPlano;
 
   if (!assinatura) {
@@ -185,7 +173,7 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
   const { data: reserva } = await admin
     .from("reservas")
     .select(
-      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, status, pago, valor_total, reagenda_de"
+      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, status, pago, valor_total, reagenda_de, horas_plano"
     )
     .eq("asaas_payment_id", paymentId)
     .maybeSingle();
@@ -196,7 +184,7 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
   const { data: original } = reserva.reagenda_de
     ? await admin
         .from("reservas")
-        .select("id, cliente_id, dia, hora_inicio, hora_fim, status, valor_total")
+        .select("id, cliente_id, dia, hora_inicio, hora_fim, status, valor_total, horas_plano")
         .eq("id", reserva.reagenda_de)
         .maybeSingle()
     : { data: null };
@@ -226,9 +214,11 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
             status: "confirmada",
             expira_em: null,
             // O total da reserva passa a ser o original + a diferença paga agora.
+            // As horas do plano já foram descontadas na original: passam para esta.
             ...(substitui && {
               valor_total:
                 Math.round(((substitui.valor_total ?? 0) + (reserva.valor_total ?? 0)) * 100) / 100,
+              horas_plano: substitui.horas_plano ?? 0,
             }),
           }
     )
@@ -244,6 +234,11 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
       descricao: `Reserva de ${formatarQuando(substitui.dia, substitui.hora_inicio, substitui.hora_fim)} passou para ${formatarQuando(reserva.dia, reserva.hora_inicio, reserva.hora_fim)}. Diferença de ${formatarReais(reserva.valor_total ?? 0)} paga.`,
     });
     return { ...reserva, pago: true, status: "confirmada" };
+  }
+
+  // Horas do pacote Flex usadas nesta reserva: descontadas quando ela é paga.
+  if (!conflito && reserva.horas_plano > 0) {
+    await ajustarHorasPlano(admin, reserva.cliente_id, reserva.horas_plano);
   }
 
   const quando = formatarQuando(reserva.dia, reserva.hora_inicio);

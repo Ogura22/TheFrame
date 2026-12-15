@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { centavos } from "@/lib/precos";
 import { excluirCobrancaAsaas } from "@/lib/asaas";
 import { formatarQuando, formatarReais, hojeBrasil } from "@/lib/pagamentos";
+import { ajustarHorasPlano } from "@/lib/assinaturas";
 
 // Cancelamento de uma reserva paga pelo cliente, segundo a política da
 // espaço (politicas_cancelamento):
@@ -25,7 +26,7 @@ function erro(mensagem: string, status = 400) {
 async function carregar(admin: Admin, reservaId: string, clienteId: string) {
   const { data: reserva } = await admin
     .from("reservas")
-    .select("id, espaco_id, cliente_id, dia, hora_inicio, hora_fim, valor, status, pago")
+    .select("id, espaco_id, cliente_id, dia, hora_inicio, hora_fim, valor, status, pago, horas_plano")
     .eq("id", reservaId)
     .maybeSingle();
   if (!reserva || reserva.cliente_id !== clienteId) return { falha: erro("Reserva não encontrada.", 404) };
@@ -104,6 +105,11 @@ export async function POST(request: NextRequest) {
   if (error) {
     console.error("Falha ao cancelar reserva:", error);
     return erro(`Não foi possível cancelar: ${error.message}`, 500);
+  }
+
+  // Horas do plano Flex voltam ao pacote quando cancela dentro do prazo.
+  if (previa.dentroDoPrazo && reserva.horas_plano > 0) {
+    await ajustarHorasPlano(admin, reserva.cliente_id, -reserva.horas_plano);
   }
 
   // Um reagendamento com diferença ainda não paga deixa de valer.

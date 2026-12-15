@@ -140,3 +140,88 @@ export function excluirCobrancaAsaas(id: string) {
     method: "DELETE",
   });
 }
+
+// ---------- Assinaturas (planos mensais) ----------
+
+export interface AssinaturaAsaas {
+  id: string;
+  status: "ACTIVE" | "INACTIVE" | "EXPIRED";
+  nextDueDate: string; // YYYY-MM-DD
+  value: number;
+}
+
+export interface CobrancaAssinaturaAsaas extends CobrancaAsaas {
+  dueDate: string;
+  subscription?: string;
+}
+
+/**
+ * Assinatura mensal no cartão. Sem os dados do cartão: o cliente paga a 1ª
+ * cobrança na fatura do Asaas e as seguintes são cobradas no mesmo cartão.
+ * O split leva ao espaço um valor fixo por mensalidade.
+ */
+export function criarAssinaturaAsaas(dados: {
+  clienteId: string;
+  valor: number;
+  primeiroVencimento: string; // YYYY-MM-DD
+  descricao: string;
+  referencia: string;
+  carteiraEspaco: string;
+  valorEspaco: number;
+  urlRetorno?: string;
+}) {
+  return asaas<AssinaturaAsaas>("/subscriptions", {
+    method: "POST",
+    body: JSON.stringify({
+      customer: dados.clienteId,
+      billingType: "CREDIT_CARD",
+      cycle: "MONTHLY",
+      value: dados.valor,
+      nextDueDate: dados.primeiroVencimento,
+      description: dados.descricao,
+      externalReference: dados.referencia,
+      split: [{ walletId: dados.carteiraEspaco, fixedValue: dados.valorEspaco }],
+      ...(dados.urlRetorno && {
+        callback: { successUrl: dados.urlRetorno, autoRedirect: true },
+      }),
+    }),
+  });
+}
+
+export function consultarAssinaturaAsaas(id: string) {
+  return asaas<AssinaturaAsaas>(`/subscriptions/${encodeURIComponent(id)}`);
+}
+
+/**
+ * Troca valor, descrição e split da assinatura. updatePendingPayments também
+ * atualiza a cobrança do próximo mês que o Asaas já gerou (ele gera as
+ * cobranças com até 40 dias de antecedência).
+ */
+export function atualizarAssinaturaAsaas(
+  id: string,
+  dados: { valor: number; descricao: string; carteiraEspaco: string; valorEspaco: number }
+) {
+  return asaas<AssinaturaAsaas>(`/subscriptions/${encodeURIComponent(id)}`, {
+    method: "POST",
+    body: JSON.stringify({
+      value: dados.valor,
+      description: dados.descricao,
+      split: [{ walletId: dados.carteiraEspaco, fixedValue: dados.valorEspaco }],
+      updatePendingPayments: true,
+    }),
+  });
+}
+
+/** Remove a assinatura; o Asaas também apaga as cobranças pendentes ou vencidas dela. */
+export function removerAssinaturaAsaas(id: string) {
+  return asaas<{ deleted: boolean }>(`/subscriptions/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function cobrancasDaAssinaturaAsaas(id: string) {
+  const r = await asaas<{ data: CobrancaAssinaturaAsaas[] }>(
+    `/subscriptions/${encodeURIComponent(id)}/payments`
+  );
+  return r.data;
+}

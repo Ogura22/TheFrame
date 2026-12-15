@@ -8,7 +8,7 @@ export type CheckoutTipoDb = "automatico" | "com_confirmacao";
 export type StatusReservaDb = "confirmada" | "pendente" | "cancelada";
 export type CategoriaItemDb = "material" | "produto" | "conveniencia";
 export type TipoPlanoDb = "avulso" | "flex" | "fixo";
-export type StatusAssinaturaDb = "ativa" | "cancelada";
+export type StatusAssinaturaDb = "pendente" | "ativa" | "inadimplente" | "cancelada";
 export type TipoNotificacaoDb = "reserva" | "material" | "pagamento" | "reagendamento";
 export type MetodoPagamento = "pix" | "cartao";
 
@@ -95,6 +95,8 @@ export interface ReservaDb {
   /** Horário reservado pelo próprio anfitrião, sem custo. */
   uso_interno: boolean;
   titulo: string | null;
+  /** Horas cobertas pelo pacote do plano Flex (sem cobrança). */
+  horas_plano: number;
   created_at: string;
 }
 
@@ -150,6 +152,13 @@ export interface AssinaturaDb {
   horas_restantes: number | null;
   status: StatusAssinaturaDb;
   proxima_cobranca: string | null;
+  /** Cancelamento agendado: o plano vale até esta data (fim do ciclo pago). */
+  encerra_em: string | null;
+  /** Troca agendada para o próximo ciclo. */
+  proximo_plano_id: string | null;
+  asaas_subscription_id: string | null;
+  /** Fatura da 1ª mensalidade, enquanto pendente. */
+  pagamento_url: string | null;
   created_at: string;
 }
 

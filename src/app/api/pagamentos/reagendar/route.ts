@@ -73,7 +73,7 @@ async function reagendar(request: NextRequest) {
   const { data: original } = await admin
     .from("reservas")
     .select(
-      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, salas(nome, ativa, espacos(asaas_wallet_id))"
+      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, horas_plano, salas(nome, ativa, valor_hora, espacos(asaas_wallet_id))"
     )
     .eq("id", pedido.reservaId)
     .maybeSingle();
@@ -139,13 +139,19 @@ async function reagendar(request: NextRequest) {
     return erro("Esse horário já está ocupado. Escolha outro.", 409);
   }
 
-  // Preço por hora que o cliente pagou na reserva original.
-  const valorHora = original.valor / horasAtuais;
-  const novoValorSala = centavos(valorHora * horasNovas);
   const sala = original.salas as unknown as {
     nome: string;
+    valor_hora: number;
     espacos: { asaas_wallet_id: string | null } | null;
   } | null;
+  // Preço por hora que o cliente pagou na reserva original. Reserva coberta
+  // (toda ou em parte) pelas horas do plano: as horas extras saem pelo valor
+  // normal da sala e reduzir a duração não muda o valor pago.
+  const usouPlano = (original.horas_plano ?? 0) > 0;
+  const valorHora = usouPlano ? (sala?.valor_hora ?? 0) : original.valor / horasAtuais;
+  const novoValorSala = usouPlano
+    ? centavos(original.valor + Math.max(0, horasNovas - horasAtuais) * valorHora)
+    : centavos(valorHora * horasNovas);
   const de = formatarQuando(original.dia, inicioAtual, fimAtual);
   const para = formatarQuando(pedido.dia, pedido.inicio, pedido.fim);
 

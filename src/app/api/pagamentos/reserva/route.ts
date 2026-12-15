@@ -10,11 +10,13 @@ import {
   cpfValido,
   criarCobrancaComRetorno,
   existeConflito,
+  formatarQuando,
   garantirClienteAsaas,
   hojeBrasil,
   horasMinimasDoCliente,
   liberarReservasExpiradas,
 } from "@/lib/pagamentos";
+import { ajustarHorasPlano, assinaturaVigente, horasCobertasPeloPlano } from "@/lib/assinaturas";
 
 
 interface Pedido {
@@ -70,9 +72,6 @@ export async function POST(request: NextRequest) {
 
   const carteira = (sala.espacos as unknown as { asaas_wallet_id: string | null } | null)
     ?.asaas_wallet_id;
-  if (!carteira) {
-    return erro("Este espaço ainda não configurou o recebimento de pagamentos online.");
-  }
 
   // Regra do plano: mínimo de horas por reserva.
   const horas = horasEntre(pedido.inicio, pedido.fim);
@@ -97,15 +96,23 @@ export async function POST(request: NextRequest) {
     return erro(faltando.db ? `Estoque insuficiente de ${faltando.db.nome}.` : "Item não encontrado.");
   }
 
+  // Plano Flex: as horas do pacote cobrem a reserva (sem cobrança); só o que
+  // passar delas é cobrado. As horas são descontadas quando a reserva é paga.
+  const horasPlano = horasCobertasPeloPlano(await assinaturaVigente(admin, user.id), horas);
   const valores = calcularReserva(
-    horas,
+    horas - horasPlano,
     sala.valor_hora,
     itens.map((i) => ({ preco: i.db!.preco, quantidade: i.quantidade }))
   );
+  const semCobranca = valores.totalGeral === 0;
+
+  if (!carteira && !semCobranca) {
+    return erro("Este espaço ainda não configurou o recebimento de pagamentos online.");
+  }
 
   // CPF é obrigatório para o Asaas emitir a cobrança.
   let cpf = perfil.cpf?.replace(/\D/g, "") ?? "";
-  if (!cpf) {
+  if (!cpf && !semCobranca) {
     cpf = pedido.cpf?.replace(/\D/g, "") ?? "";
     if (!cpfValido(cpf)) return erro("Informe um CPF válido para pagar.");
     await admin.from("perfis").update({ cpf }).eq("id", perfil.id);
@@ -134,10 +141,15 @@ export async function POST(request: NextRequest) {
       hora_fim: pedido.fim,
       valor: valores.valorBase,
       valor_total: valores.totalGeral,
-      status: "pendente",
-      pago: false,
-      pagamento_metodo: pedido.metodo,
-      expira_em: new Date(Date.now() + MINUTOS_SEGURANDO_HORARIO * 60_000).toISOString(),
+      horas_plano: horasPlano,
+      ...(semCobranca
+        ? { status: "confirmada", pago: true }
+        : {
+            status: "pendente",
+            pago: false,
+            pagamento_metodo: pedido.metodo,
+            expira_em: new Date(Date.now() + MINUTOS_SEGURANDO_HORARIO * 60_000).toISOString(),
+          }),
     })
     .select("id")
     .single();
@@ -154,6 +166,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  // Tudo coberto pelo plano: confirmada na hora, sem passar pelo Asaas.
+  if (semCobranca) {
+    await ajustarHorasPlano(admin, user.id, horasPlano);
+    await admin.from("notificacoes").insert({
+      espaco_id: sala.espaco_id,
+      tipo: "reserva",
+      titulo: "Nova reserva pelo plano",
+      descricao: `Reserva de ${formatarQuando(pedido.dia, pedido.inicio, pedido.fim)} em ${sala.nome}, coberta pelas horas do plano.`,
+    });
+    return NextResponse.json({ reservaId: reserva.id, confirmada: true });
+  }
+
   try {
     const clienteAsaas = await garantirClienteAsaas(admin, perfil, cpf);
     const cobranca = await criarCobrancaComRetorno(
@@ -164,7 +188,7 @@ export async function POST(request: NextRequest) {
         vencimento: hojeBrasil(),
         descricao: `Reserva ${sala.nome} — ${pedido.dia.split("-").reverse().join("/")} ${pedido.inicio}–${pedido.fim}`,
         referencia: reserva.id,
-        carteiraEspaco: carteira,
+        carteiraEspaco: carteira!,
         valorEspaco: valores.valorEspaco,
       },
       request.nextUrl.origin

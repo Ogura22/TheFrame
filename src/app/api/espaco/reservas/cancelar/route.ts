@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { centavos } from "@/lib/precos";
 import { excluirCobrancaAsaas } from "@/lib/asaas";
 import { equipeLogada } from "@/lib/equipe-espaco";
+import { ajustarHorasPlano } from "@/lib/assinaturas";
 
 // Cancelamento de qualquer reserva do espaço pelo anfitrião.
 // - Reserva paga: o cliente tem direito ao estorno integral do que o espaço
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest) {
 
   const { data: reserva } = await admin
     .from("reservas")
-    .select("id, espaco_id, valor, status, pago, uso_interno, asaas_payment_id")
+    .select("id, espaco_id, cliente_id, valor, status, pago, uso_interno, asaas_payment_id, horas_plano")
     .eq("id", corpo.reservaId)
     .maybeSingle();
   if (!reserva || reserva.espaco_id !== espacoId) return erro("Reserva não encontrada.", 404);
@@ -55,6 +56,11 @@ export async function POST(request: NextRequest) {
   if (error) {
     console.error("Falha ao cancelar reserva (anfitrião):", error);
     return erro(`Não foi possível cancelar: ${error.message}`, 500);
+  }
+
+  // Horas do plano Flex já descontadas voltam ao pacote do cliente.
+  if (reserva.pago && reserva.horas_plano > 0) {
+    await ajustarHorasPlano(admin, reserva.cliente_id, -reserva.horas_plano);
   }
 
   // Cobranças que não vão mais ser pagas: a da própria reserva (se ainda
