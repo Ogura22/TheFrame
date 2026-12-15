@@ -63,6 +63,42 @@ export async function horasMinimasDoCliente(admin: Admin, clienteId: string, esp
   return (avulso?.horas_minimas as number | undefined) ?? 1;
 }
 
+/**
+ * Antecedência mínima (em horas) para o cliente remarcar: a do plano dele
+ * (ou do avulso do espaço) e, se o plano não define, a da política de
+ * cancelamento do espaço (padrão 48h).
+ */
+export async function horasLimiteRemarcacao(admin: Admin, clienteId: string, espacoId: string) {
+  const { data: assinatura } = await admin
+    .from("assinaturas")
+    .select("planos(horas_antecedencia_remarcacao)")
+    .eq("cliente_id", clienteId)
+    .eq("status", "ativa")
+    .maybeSingle();
+  const doPlano = (
+    assinatura?.planos as unknown as { horas_antecedencia_remarcacao: number | null } | null
+  )?.horas_antecedencia_remarcacao;
+  if (doPlano != null) return doPlano;
+
+  if (!assinatura) {
+    const { data: avulso } = await admin
+      .from("planos")
+      .select("horas_antecedencia_remarcacao")
+      .eq("espaco_id", espacoId)
+      .eq("tipo", "avulso")
+      .maybeSingle();
+    const doAvulso = avulso?.horas_antecedencia_remarcacao as number | null | undefined;
+    if (doAvulso != null) return doAvulso;
+  }
+
+  const { data: politica } = await admin
+    .from("politicas_cancelamento")
+    .select("horas_antecedencia_gratuita")
+    .eq("espaco_id", espacoId)
+    .maybeSingle();
+  return (politica?.horas_antecedencia_gratuita as number | undefined) ?? 48;
+}
+
 /** Cliente do Asaas ligado ao perfil; cria no primeiro pagamento. */
 export async function garantirClienteAsaas(
   admin: Admin,

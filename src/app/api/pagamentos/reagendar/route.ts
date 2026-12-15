@@ -14,6 +14,7 @@ import {
   formatarReais,
   garantirClienteAsaas,
   hojeBrasil,
+  horasLimiteRemarcacao,
   horasMinimasDoCliente,
   liberarReservasExpiradas,
 } from "@/lib/pagamentos";
@@ -83,6 +84,18 @@ async function reagendar(request: NextRequest) {
   if (original.status === "cancelada") return erro("Esta reserva foi cancelada.");
   if (!original.pago) return erro("Só é possível reagendar reservas já pagas.");
   if (original.dia < hoje) return erro("Esta reserva já passou.");
+
+  // Prazo de remarcação: conta até o início da reserva original, no fuso de
+  // Brasília (o servidor roda em UTC).
+  const inicioOriginal = new Date(`${original.dia}T${original.hora_inicio.slice(0, 5)}:00-03:00`);
+  const horasAte = (inicioOriginal.getTime() - Date.now()) / 3_600_000;
+  if (horasAte <= 0) return erro("Esta reserva já começou.");
+  const limiteHoras = await horasLimiteRemarcacao(admin, user.id, original.espaco_id);
+  if (horasAte < limiteHoras) {
+    return erro(
+      `O prazo para remarcar é de ${limiteHoras}h de antecedência. Fale com o espaço para alterar esta reserva.`
+    );
+  }
 
   const inicioAtual = original.hora_inicio.slice(0, 5);
   const fimAtual = original.hora_fim.slice(0, 5);

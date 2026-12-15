@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { CalendarIcon, Clock } from "lucide-react";
 import {
   Tabs,
@@ -55,7 +54,8 @@ import { Label } from "@/components/ui/label";
 
 const HORARIOS = HORARIOS_RESERVA;
 
-type ReservaView = ReservaDb & { sala_nome: string };
+type ItemReservaView = { nome: string; quantidade: number; preco_unitario: number };
+type ReservaView = ReservaDb & { sala_nome: string; itens: ItemReservaView[] };
 
 interface PreviaCancelamento {
   valorPago: number;
@@ -131,7 +131,6 @@ function StatusBadge({
 
 export default function MinhasReservasPage() {
   const { espacoId } = useEspaco();
-  const router = useRouter();
   const [lista, setLista] = useState<ReservaView[]>([]);
   const [carregando, setCarregando] = useState(true);
   const [reagendando, setReagendando] = useState<ReservaView | null>(null);
@@ -152,6 +151,7 @@ export default function MinhasReservasPage() {
   // Primeiro sugere reagendar; só depois mostra a política e o estorno.
   const [etapaCancelamento, setEtapaCancelamento] = useState<"sugestao" | "confirmar">("sugestao");
   const [politicaGeral, setPoliticaGeral] = useState<number | null>(null);
+  const [detalhe, setDetalhe] = useState<ReservaView | null>(null);
   const [visao, setVisao] = useState<"lista" | ModoVisaoAgenda>("lista");
   const [diaSelecionado, setDiaSelecionado] = useState(new Date());
 
@@ -190,12 +190,13 @@ export default function MinhasReservasPage() {
 
     const { data } = await supabase
       .from("reservas")
-      .select("*, salas(nome)")
+      .select("*, salas(nome), reserva_itens(quantidade, preco_unitario, itens(nome))")
       .eq("cliente_id", user.id)
       .order("dia", { ascending: false });
 
     const linhas = (data ?? []) as unknown as (ReservaDb & {
       salas: { nome: string } | null;
+      reserva_itens: { quantidade: number; preco_unitario: number; itens: { nome: string } | null }[] | null;
     })[];
     const agora = new Date();
     setLista(
@@ -206,6 +207,11 @@ export default function MinhasReservasPage() {
             ? "cancelada"
             : r.status,
         sala_nome: r.salas?.nome ?? "Sala",
+        itens: (r.reserva_itens ?? []).map((ri) => ({
+          nome: ri.itens?.nome ?? "Item",
+          quantidade: ri.quantidade,
+          preco_unitario: ri.preco_unitario,
+        })),
       }))
     );
     setCarregando(false);
@@ -255,7 +261,8 @@ export default function MinhasReservasPage() {
     .filter((r) => r.dia < hojeISO || (r.status === "cancelada" && !canceladaPeloApp(r)))
     .sort((a, b) => b.dia.localeCompare(a.dia));
 
-  const limiteHoras = planoAtivo?.horas_antecedencia_remarcacao ?? politicaGeral ?? null;
+  // Mesma regra do servidor (horasLimiteRemarcacao): plano, depois política, padrão 48h.
+  const limiteHoras = planoAtivo?.horas_antecedencia_remarcacao ?? politicaGeral ?? 48;
   const horasAteReservaOriginal = reagendando
     ? (new Date(
         `${reagendando.dia}T${reagendando.hora_inicio.slice(0, 5)}:00`
@@ -263,10 +270,7 @@ export default function MinhasReservasPage() {
         Date.now()) /
       3600000
     : null;
-  const foraDoPrazo =
-    limiteHoras !== null &&
-    horasAteReservaOriginal !== null &&
-    horasAteReservaOriginal < limiteHoras;
+  const foraDoPrazo = horasAteReservaOriginal !== null && horasAteReservaOriginal < limiteHoras;
 
   // Mesmo cálculo do servidor (/api/pagamentos/reagendar): preço por hora da
   // reserva original; se aumentar, paga só a diferença.
@@ -296,19 +300,8 @@ export default function MinhasReservasPage() {
 
   function selecionarEvento(id: string) {
     const r = lista.find((x) => x.id === id);
-    if (!r) return;
-    // Cancelada pelo anfitrião: abre o dia para mostrar o aviso do estorno.
-    if (canceladaPeloAnfitriao(r)) {
-      setDiaSelecionado(new Date(`${r.dia}T00:00:00`));
-      setVisao("dia");
-      return;
-    }
-    if (r.dia < hojeISO || r.status === "cancelada") return;
-    if (aguardandoPagamento(r)) {
-      router.push(`/cliente/pagamento?reserva=${r.id}`);
-      return;
-    }
-    abrirReagendamento(r);
+    // Abre os detalhes; reagendar, cancelar e pagar partem de lá.
+    if (r) setDetalhe(r);
   }
 
   function abrirReagendamento(r: ReservaView) {
@@ -629,6 +622,148 @@ export default function MinhasReservasPage() {
         </div>
       )}
 
+      <Dialog open={!!detalhe} onOpenChange={(open) => !open && setDetalhe(null)}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+          {detalhe && (() => {
+            const r = detalhe;
+            const inicio = r.hora_inicio.slice(0, 5);
+            const fim = r.hora_fim.slice(0, 5);
+            const futura = r.dia >= hojeISO;
+            const aguardando = aguardandoPagamento(r);
+            const podeAlterar = futura && r.status !== "cancelada" && !aguardando;
+            const totalItens = r.itens.reduce((s, i) => s + i.quantidade * i.preco_unitario, 0);
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{r.sala_nome}</DialogTitle>
+                  <DialogDescription className="first-letter:uppercase">
+                    {new Date(`${r.dia}T00:00:00`).toLocaleDateString("pt-BR", {
+                      weekday: "long",
+                      day: "2-digit",
+                      month: "long",
+                      year: "numeric",
+                    })}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="space-y-3 text-sm">
+                  <StatusBadge
+                    status={r.status}
+                    aguardandoPgto={aguardando}
+                    peloAnfitriao={canceladaPeloAnfitriao(r)}
+                  />
+                  {canceladaPeloApp(r) && (
+                    <p
+                      className={cn(
+                        "text-xs",
+                        canceladaPeloAnfitriao(r) && !r.estorno_realizado_em
+                          ? "rounded-md bg-red-50 px-2 py-1.5 font-medium text-red-700"
+                          : "text-muted-foreground"
+                      )}
+                    >
+                      {textoCancelamento(r)}
+                    </p>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Sala</span>
+                      <span className="font-medium">{r.sala_nome}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Horário</span>
+                      <span className="font-medium">
+                        {inicio}–{fim}{" "}
+                        <span className="font-normal text-muted-foreground">
+                          ({formatDuracao(horasEntre(inicio, fim))})
+                        </span>
+                      </span>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-1.5">
+                    <p className="font-medium">Itens comprados</p>
+                    {r.itens.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">Nenhum item adicional.</p>
+                    ) : (
+                      r.itens.map((i, idx) => (
+                        <div key={idx} className="flex justify-between text-muted-foreground">
+                          <span>
+                            {i.nome} <span className="text-xs">x{i.quantidade}</span>
+                          </span>
+                          <span>{formatCurrency(i.quantidade * i.preco_unitario)}</span>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <Separator />
+
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Sala</span>
+                      <span>{formatCurrency(r.valor)}</span>
+                    </div>
+                    {totalItens > 0 && (
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Itens</span>
+                        <span>{formatCurrency(totalItens)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between font-semibold">
+                      <span>
+                        {r.reagenda_de && !r.pago ? "Diferença do reagendamento" : "Total"}
+                      </span>
+                      <span>{formatCurrency(r.valor_total ?? r.valor)}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {r.pago ? "Pago" : "Pagamento pendente"}
+                      {r.valor_total != null && " · inclui comissão da plataforma e taxa de pagamento"}
+                    </p>
+                  </div>
+                </div>
+
+                {futura && aguardando && (
+                  <DialogFooter>
+                    <Button
+                      variant="outline"
+                      render={<Link href={`/cliente/pagamento?reserva=${r.id}`} />}
+                    >
+                      Já paguei
+                    </Button>
+                    <Button render={<a href={r.pagamento_url!} />}>Pagar agora</Button>
+                  </DialogFooter>
+                )}
+                {podeAlterar && (
+                  <DialogFooter>
+                    <Button
+                      variant="ghost"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() => {
+                        setDetalhe(null);
+                        abrirCancelamento(r);
+                      }}
+                    >
+                      Cancelar reserva
+                    </Button>
+                    <Button
+                      onClick={() => {
+                        setDetalhe(null);
+                        abrirReagendamento(r);
+                      }}
+                    >
+                      Reagendar
+                    </Button>
+                  </DialogFooter>
+                )}
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
+
       <Dialog
         open={!!reagendando}
         onOpenChange={(open) => !open && setReagendando(null)}
@@ -644,13 +779,14 @@ export default function MinhasReservasPage() {
 
           <div className="space-y-3">
             {foraDoPrazo && (
-              <div className="rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-xs text-amber-800">
-                Fora do prazo de remarcação sem custo do seu plano
-                {limiteHoras !== null && ` (${limiteHoras}h de antecedência)`} —
-                o espaço pode cobrar uma taxa ao aprovar este reagendamento.
+              <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                Esta reserva está fora do prazo de remarcação ({limiteHoras}h de
+                antecedência). Para alterá-la, entre em contato com o espaço.
               </div>
             )}
 
+            {!foraDoPrazo && (
+            <>
             <Popover>
               <PopoverTrigger
                 render={
@@ -792,6 +928,8 @@ export default function MinhasReservasPage() {
                 )}
               </>
             )}
+            </>
+            )}
           </div>
 
           {erroReagendamento && (
@@ -800,7 +938,7 @@ export default function MinhasReservasPage() {
 
           <DialogFooter>
             <Button
-              disabled={!novaData || !novoRange || enviandoReagendamento}
+              disabled={foraDoPrazo || !novaData || !novoRange || enviandoReagendamento}
               onClick={() => setTermosReagendamentoOpen(true)}
             >
               Seguir com a confirmação
