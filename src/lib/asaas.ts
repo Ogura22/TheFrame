@@ -7,11 +7,40 @@ import "server-only";
 //                        com barra antes do cifrão: ASAAS_API_KEY=\$aact_...
 //                        (sem a barra o Next.js trata "$aact..." como variável
 //                        e a chave chega vazia). Na Vercel, cole sem a barra.
-//   ASAAS_API_URL        opcional; padrão é o sandbox. Produção:
-//                        https://api.asaas.com/v3
+//   ASAAS_API_URL        opcional. O ambiente sai do prefixo da chave
+//                        ($aact_prod_ → produção, $aact_hmlg_ → sandbox); se
+//                        informada, precisa ser do mesmo ambiente da chave.
 //   ASAAS_WEBHOOK_TOKEN  token configurado no webhook do painel do Asaas.
 
-const URL_PADRAO = "https://api-sandbox.asaas.com/v3";
+const URLS_ASAAS = {
+  producao: "https://api.asaas.com/v3",
+  sandbox: "https://api-sandbox.asaas.com/v3",
+} as const;
+
+export type AmbienteAsaas = keyof typeof URLS_ASAAS;
+
+function ambienteDaChave(chave: string): AmbienteAsaas | null {
+  if (chave.startsWith("$aact_prod_")) return "producao";
+  if (chave.startsWith("$aact_hmlg_")) return "sandbox";
+  return null;
+}
+
+/**
+ * URL da API para a chave configurada. Chave e URL de ambientes diferentes
+ * falham aqui, com mensagem clara, em vez de um "invalid_environment" do
+ * Asaas no meio de um pagamento.
+ */
+function urlDaApi(chave: string) {
+  const ambiente = ambienteDaChave(chave);
+  const informada = process.env.ASAAS_API_URL?.trim().replace(/\/+$/, "");
+  if (ambiente && informada && informada !== URLS_ASAAS[ambiente]) {
+    throw new AsaasErro(
+      `ASAAS_API_URL (${informada}) não é do mesmo ambiente da ASAAS_API_KEY (${ambiente}).`,
+      500
+    );
+  }
+  return informada || (ambiente ? URLS_ASAAS[ambiente] : URLS_ASAAS.sandbox);
+}
 
 export class AsaasErro extends Error {
   constructor(
@@ -26,7 +55,7 @@ async function asaas<T>(caminho: string, init: RequestInit = {}): Promise<T> {
   const chave = process.env.ASAAS_API_KEY;
   if (!chave) throw new AsaasErro("ASAAS_API_KEY não configurada.", 500);
 
-  const resposta = await fetch(`${process.env.ASAAS_API_URL ?? URL_PADRAO}${caminho}`, {
+  const resposta = await fetch(`${urlDaApi(chave)}${caminho}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",

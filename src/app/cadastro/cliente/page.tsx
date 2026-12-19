@@ -13,6 +13,28 @@ import { cpfValido, formatarCpf, somenteDigitosCpf } from "@/lib/cpf";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
+// Traduz os erros mais comuns do Supabase Auth; o resto cai na mensagem
+// genérica (o detalhe fica no console do navegador).
+function mensagemErroCadastro(error: { code?: string; message: string }) {
+  const texto = `${error.code ?? ""} ${error.message}`.toLowerCase();
+  if (texto.includes("already registered") || texto.includes("user_already_exists")) {
+    return "Já existe uma conta com esse e-mail.";
+  }
+  if (texto.includes("sending confirmation") || texto.includes("email_send")) {
+    return "Não conseguimos enviar o e-mail de confirmação. Tente de novo em alguns minutos ou fale com o suporte.";
+  }
+  if (texto.includes("rate limit") || texto.includes("over_email_send_rate_limit")) {
+    return "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo.";
+  }
+  if (texto.includes("database error")) {
+    return "Não foi possível salvar o cadastro. Confira o link de cadastro do espaço ou fale com o suporte.";
+  }
+  if (texto.includes("weak_password") || texto.includes("password")) {
+    return "Senha fraca. Use pelo menos 6 caracteres, misturando letras e números.";
+  }
+  return "Não foi possível criar a conta. Tente novamente.";
+}
+
 export default function CadastroPage() {
   return (
     <Suspense>
@@ -91,11 +113,8 @@ function CadastroForm() {
     setCarregando(false);
 
     if (error) {
-      setErro(
-        error.message.includes("already registered")
-          ? "Já existe uma conta com esse e-mail."
-          : "Não foi possível criar a conta. Tente novamente."
-      );
+      console.error("Falha no cadastro:", error.code, error.status, error.message);
+      setErro(mensagemErroCadastro(error));
       return;
     }
 

@@ -42,7 +42,15 @@ export default function LoginPage() {
     setCarregando(false);
 
     if (error) {
-      setErro("E-mail ou senha incorretos.");
+      console.error("Falha no login:", error.code, error.status, error.message);
+      const texto = `${error.code ?? ""} ${error.message}`.toLowerCase();
+      setErro(
+        texto.includes("not confirmed") || texto.includes("email_not_confirmed")
+          ? "Seu e-mail ainda não foi confirmado. Abra o link que enviamos no cadastro."
+          : texto.includes("rate limit")
+            ? "Muitas tentativas seguidas. Aguarde alguns minutos e tente de novo."
+            : "E-mail ou senha incorretos."
+      );
       return;
     }
 
