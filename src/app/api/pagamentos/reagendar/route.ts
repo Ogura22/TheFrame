@@ -209,7 +209,7 @@ async function reagendar(request: NextRequest) {
   }
 
   // Comissão e taxa só sobre as horas a mais; o espaço recebe a sala extra.
-  const diferenca = calcularReserva(horasNovas - horasAtuais, valorHora);
+  const diferenca = calcularReserva(horasNovas - horasAtuais, valorHora, [], pedido.metodo);
 
   const { data: nova, error: erroNova } = await admin
     .from("reservas")

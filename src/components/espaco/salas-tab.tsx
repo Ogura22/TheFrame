@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ImagePlus, Loader2, Plus, Power, PowerOff, Star, Trash2, X } from "lucide-react";
+import { ImagePlus, Loader2, Pencil, Plus, Power, PowerOff, Star, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -381,10 +381,140 @@ function NovaSalaDialog({
   );
 }
 
+/** Edição dos dados da sala. Reservas já feitas guardam o valor cobrado,
+ *  então um novo preço só vale para as próximas reservas. */
+function EditarSalaDialog({
+  sala,
+  onOpenChange,
+  onSalvar,
+}: {
+  sala: SalaDb | null;
+  onOpenChange: (open: boolean) => void;
+  onSalvar: (id: string, dados: DadosSala) => Promise<boolean>;
+}) {
+  const [nome, setNome] = useState("");
+  const [capacidade, setCapacidade] = useState("1");
+  const [valorHora, setValorHora] = useState("");
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [carregadaId, setCarregadaId] = useState<string | null>(null);
+
+  // Preenche o formulário quando abre para outra sala.
+  if (sala && sala.id !== carregadaId) {
+    setCarregadaId(sala.id);
+    setNome(sala.nome);
+    setCapacidade(String(sala.capacidade));
+    setValorHora(String(sala.valor_hora));
+    setErro(null);
+  }
+
+  const valor = Number(valorHora.replace(",", "."));
+  const cap = Number(capacidade);
+  const valido = nome.trim().length > 0 && Number.isInteger(cap) && cap >= 1 && valor > 0;
+  const mudouPreco = !!sala && valido && valor !== sala.valor_hora;
+
+  async function salvar() {
+    if (!sala || !valido) return;
+    setErro(null);
+    setSalvando(true);
+    const ok = await onSalvar(sala.id, {
+      nome: nome.trim(),
+      capacidade: cap,
+      valor_hora: Math.round(valor * 100) / 100,
+    });
+    setSalvando(false);
+    if (!ok) {
+      setErro("Não foi possível salvar. Tente novamente.");
+      return;
+    }
+    setCarregadaId(null);
+    onOpenChange(false);
+  }
+
+  return (
+    <Dialog
+      open={!!sala}
+      onOpenChange={(o) => {
+        if (salvando) return;
+        if (!o) setCarregadaId(null);
+        onOpenChange(o);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Editar sala</DialogTitle>
+          <DialogDescription>
+            As fotos são editadas direto na lista de salas.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="space-y-3">
+          <div className="space-y-1.5">
+            <Label htmlFor="editar-sala-nome">Nome</Label>
+            <Input
+              id="editar-sala-nome"
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="editar-sala-capacidade">Capacidade</Label>
+              <Input
+                id="editar-sala-capacidade"
+                type="number"
+                min={1}
+                step={1}
+                value={capacidade}
+                onChange={(e) => setCapacidade(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="editar-sala-valor">Valor/hora (R$)</Label>
+              <Input
+                id="editar-sala-valor"
+                type="number"
+                min={0.01}
+                step="0.01"
+                value={valorHora}
+                onChange={(e) => setValorHora(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {mudouPreco && sala && (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
+              <p className="font-medium">
+                {formatCurrency(sala.valor_hora)}/h → {formatCurrency(valor)}/h
+              </p>
+              <p className="mt-1">
+                O novo valor vale só para as próximas reservas. As reservas já
+                feitas mantêm o valor que o cliente pagou.
+              </p>
+            </div>
+          )}
+          {erro && <p className="text-sm text-destructive">{erro}</p>}
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" disabled={salvando} onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button disabled={!valido || salvando} onClick={salvar}>
+            {salvando && <Loader2 className="size-4 animate-spin" />}
+            {salvando ? "Salvando..." : "Salvar"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export function SalasTab({
   salas,
   carregando,
   onCriar,
+  onEditar,
   onRemover,
   onAtualizar,
   onAlternarAtiva,
@@ -393,6 +523,8 @@ export function SalasTab({
   salas: SalaDb[];
   carregando: boolean;
   onCriar: (dados: DadosSala) => Promise<SalaDb | null>;
+  /** Salva nome, capacidade e valor/hora; devolve false se não conseguiu. */
+  onEditar: (id: string, dados: DadosSala) => Promise<boolean>;
   onRemover: (id: string) => void;
   onAtualizar: (sala: SalaDb) => void;
   /** Desativa ou reativa a sala; devolve false se não conseguiu. */
@@ -401,6 +533,7 @@ export function SalasTab({
   futurasPorSala: Record<string, number>;
 }) {
   const [novaOpen, setNovaOpen] = useState(false);
+  const [editando, setEditando] = useState<SalaDb | null>(null);
   const [confirmando, setConfirmando] = useState<string | null>(null);
   const [salvando, setSalvando] = useState<string | null>(null);
   const [erro, setErro] = useState<{ id: string; msg: string } | null>(null);
@@ -466,6 +599,10 @@ export function SalasTab({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
+                  <Button variant="outline" size="sm" onClick={() => setEditando(s)}>
+                    <Pencil className="size-4" />
+                    Editar
+                  </Button>
                   {s.ativa ? (
                     <Button
                       variant="outline"
@@ -537,6 +674,11 @@ export function SalasTab({
         onOpenChange={setNovaOpen}
         onCriar={onCriar}
         onAtualizar={onAtualizar}
+      />
+      <EditarSalaDialog
+        sala={editando}
+        onOpenChange={(o) => !o && setEditando(null)}
+        onSalvar={onEditar}
       />
     </Card>
   );

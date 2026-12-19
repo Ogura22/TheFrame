@@ -255,6 +255,21 @@ export default function EspacoPage() {
     return data as SalaDb;
   }
 
+  async function editarSala(
+    id: string,
+    dados: { nome: string; capacidade: number; valor_hora: number }
+  ) {
+    const { data, error } = await createClient()
+      .from("salas")
+      .update(dados)
+      .eq("id", id)
+      .select("*")
+      .single();
+    if (error || !data) return false;
+    atualizarSala(data as SalaDb);
+    return true;
+  }
+
   function atualizarSala(sala: SalaDb) {
     setSalas((l) => l.map((s) => (s.id === sala.id ? sala : s)));
   }
@@ -429,6 +444,7 @@ export default function EspacoPage() {
             salas={salas}
             carregando={carregandoSalas}
             onCriar={criarSala}
+            onEditar={editarSala}
             onRemover={removerSala}
             onAtualizar={atualizarSala}
             onAlternarAtiva={alternarSalaAtiva}

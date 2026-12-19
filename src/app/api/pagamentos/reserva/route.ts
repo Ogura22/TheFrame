@@ -102,7 +102,8 @@ export async function POST(request: NextRequest) {
   const valores = calcularReserva(
     horas - horasPlano,
     sala.valor_hora,
-    itens.map((i) => ({ preco: i.db!.preco, quantidade: i.quantidade }))
+    itens.map((i) => ({ preco: i.db!.preco, quantidade: i.quantidade })),
+    pedido.metodo
   );
   const semCobranca = valores.totalGeral === 0;
 

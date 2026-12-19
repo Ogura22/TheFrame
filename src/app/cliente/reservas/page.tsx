@@ -298,7 +298,10 @@ export default function MinhasReservasPage() {
       : reagendando.valor / horasAtuais
     : 0;
   const horasExtras = horasNovoRange - horasAtuais;
-  const diferenca = horasExtras > 0 ? calcularReserva(horasExtras, valorHoraReagendando) : null;
+  const diferenca =
+    horasExtras > 0
+      ? calcularReserva(horasExtras, valorHoraReagendando, [], metodoDiferenca)
+      : null;
   const salaNaoUsada =
     horasExtras < 0 && !usouPlano ? centavos(valorHoraReagendando * -horasExtras) : 0;
 
@@ -844,11 +847,13 @@ export default function MinhasReservasPage() {
                         <span>{formatCurrency(diferenca.valorBase)}</span>
                       </div>
                       <div className="flex justify-between text-muted-foreground">
-                        <span>Comissão plataforma (8%)</span>
+                        <span>Taxa de conveniência</span>
                         <span>{formatCurrency(diferenca.comissao)}</span>
                       </div>
                       <div className="flex justify-between text-muted-foreground">
-                        <span>Taxa gateway (2,99%)</span>
+                        <span>
+                          Taxa de processamento ({metodoDiferenca === "pix" ? "Pix" : "cartão"})
+                        </span>
                         <span>{formatCurrency(diferenca.taxaGateway)}</span>
                       </div>
                       <Separator className="my-1" />

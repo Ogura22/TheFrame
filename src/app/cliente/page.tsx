@@ -176,12 +176,14 @@ export default function ClientePage() {
   // Plano Flex: horas do pacote cobrem a reserva; só o excedente é cobrado.
   const horasPlano = horasCobertas(assinatura, horas);
   const semCobranca = horas > 0 && horasPlano === horas && itensSelecionados.length === 0;
-  const { valorBase, comissao, taxaGateway, total, itensTotal, totalGeral } =
+  const { valorBase, comissao, taxaGateway, itensTotal, totalGeral } =
     calcularReserva(
       horas - horasPlano,
       sala?.valor_hora ?? 0,
-      itensSelecionados.map(({ item, qty }) => ({ preco: item.preco, quantidade: qty }))
+      itensSelecionados.map(({ item, qty }) => ({ preco: item.preco, quantidade: qty })),
+      metodo
     );
+  const nomeMetodo = metodo === "pix" ? "Pix" : "cartão";
 
   // O servidor recalcula o valor, cria a reserva (segurando o horário) e a
   // cobrança no Asaas; aqui só levamos o cliente para a página de pagamento.
@@ -382,17 +384,23 @@ export default function ClientePage() {
                 <span>{formatCurrency(valorBase)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>Comissão plataforma (8%)</span>
+                <span>Taxa de conveniência</span>
                 <span>{formatCurrency(comissao)}</span>
               </div>
+              {itensTotal > 0 && (
+                <div className="flex justify-between text-muted-foreground">
+                  <span>Itens adicionados</span>
+                  <span>{formatCurrency(itensTotal)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-muted-foreground">
-                <span>Taxa gateway (2,99%)</span>
+                <span>Taxa de processamento ({nomeMetodo})</span>
                 <span>{formatCurrency(taxaGateway)}</span>
               </div>
               <Separator className="my-2" />
               <div className="flex justify-between text-base font-semibold">
                 <span>Total</span>
-                <span>{formatCurrency(total)}</span>
+                <span>{formatCurrency(totalGeral)}</span>
               </div>
               <Button
                 size="lg"
@@ -420,7 +428,7 @@ export default function ClientePage() {
         <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-3 sm:px-6">
           <div className="flex-1">
             <p className="text-xs text-muted-foreground">Total</p>
-            <p className="text-lg font-semibold">{formatCurrency(total)}</p>
+            <p className="text-lg font-semibold">{formatCurrency(totalGeral)}</p>
           </div>
           <Button size="lg" disabled={!range} onClick={abrirConfirmacao}>
             Reservar
@@ -469,12 +477,24 @@ export default function ClientePage() {
             )}
             <div className="flex justify-between text-muted-foreground">
               <span>Locação da sala</span>
-              <span>{formatCurrency(total)}</span>
+              <span>{formatCurrency(valorBase)}</span>
             </div>
+            {comissao > 0 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Taxa de conveniência</span>
+                <span>{formatCurrency(comissao)}</span>
+              </div>
+            )}
             {itensTotal > 0 && (
               <div className="flex justify-between text-muted-foreground">
                 <span>Itens adicionados</span>
                 <span>{formatCurrency(itensTotal)}</span>
+              </div>
+            )}
+            {taxaGateway > 0 && (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Taxa de processamento ({nomeMetodo})</span>
+                <span>{formatCurrency(taxaGateway)}</span>
               </div>
             )}
             <div className="flex justify-between font-medium">
