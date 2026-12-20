@@ -45,7 +45,7 @@ export function VitrineCheckout({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="min-w-0 space-y-2">
       <div className="flex items-end justify-between gap-2">
         <div>
           <p className="font-medium">Turbine sua sessão</p>
@@ -63,10 +63,10 @@ export function VitrineCheckout({
       </div>
 
       {disponiveis.length > 0 && (
-        <div className="group/vitrine relative -mx-1">
+        <div className="relative min-w-0">
           <div
             ref={trilho}
-            className="flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-2 [scrollbar-width:thin]"
+            className="flex w-full snap-x snap-mandatory gap-3 overflow-x-auto px-px pb-2 pt-px [scrollbar-width:thin]"
           >
             {disponiveis.map((item) => {
               const qty = cart[item.id] ?? 0;

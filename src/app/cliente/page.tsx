@@ -458,7 +458,7 @@ export default function ClientePage() {
       </div>
 
       <Dialog open={confirmModalOpen} onOpenChange={setConfirmModalOpen}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-md">
+        <DialogContent className="max-h-[85vh] overflow-x-hidden overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Confirmar reserva</DialogTitle>
             <DialogDescription>
@@ -467,7 +467,7 @@ export default function ClientePage() {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 text-sm">
+          <div className="min-w-0 space-y-3 text-sm">
             <div className="flex justify-between">
               <span className="text-muted-foreground">Sala</span>
               <span>{sala?.nome}</span>
