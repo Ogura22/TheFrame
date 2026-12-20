@@ -53,6 +53,11 @@ export interface PerfilDb {
   cpf: string | null;
   registro_profissional: string | null;
   endereco_cobranca: string | null;
+  cep: string | null;
+  nacionalidade: string | null;
+  estado_civil: string | null;
+  rg: string | null;
+  rg_orgao: string | null;
   celular: string | null;
   email: string | null;
   asaas_customer_id: string | null;
@@ -167,6 +172,8 @@ export interface ContratoDb {
   espaco_id: string;
   arquivo_url: string | null;
   texto_modelo: string | null;
+  versao: number;
+  publicado_por: string | null;
   created_at: string;
 }
 

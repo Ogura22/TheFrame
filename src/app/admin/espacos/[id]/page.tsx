@@ -30,6 +30,7 @@ import {
 import { tiposPlanoInfoDb, type EspacoDb, type TipoPlanoDb } from "@/lib/db-types";
 import { createClient } from "@/lib/supabase/client";
 import { enviarRedefinicaoSenha } from "@/lib/reset-password";
+import { ContratoEditor } from "@/components/contrato-editor";
 
 const TODOS_TIPOS: TipoPlanoDb[] = ["avulso", "flex", "fixo"];
 
@@ -337,6 +338,10 @@ export default function EditarEspacoPage() {
           </CardContent>
         )}
       </Card>
+
+      <div className="mt-6">
+        <ContratoEditor espacoId={params.id} />
+      </div>
 
       <Card className="mt-6 border-destructive/30">
         <CardHeader>

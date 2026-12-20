@@ -10,6 +10,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { createClient } from "@/lib/supabase/client";
 import { AuthShell, LinkDestaque } from "@/components/auth-shell";
 import { cpfValido, formatarCpf, somenteDigitosCpf } from "@/lib/cpf";
+import { ESTADOS_CIVIS, formatarCep } from "@/lib/contrato";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -44,7 +45,8 @@ export default function CadastroPage() {
 }
 
 // Todos os campos são obrigatórios: o espaço precisa saber quem é o
-// profissional (registro) e o CPF é exigido no pagamento.
+// profissional (registro), o CPF é exigido no pagamento e a qualificação
+// completa (nacionalidade, estado civil, RG, endereço) preenche o contrato.
 function CadastroForm() {
   const searchParams = useSearchParams();
   const espacoId = searchParams.get("espaco");
@@ -54,7 +56,12 @@ function CadastroForm() {
     especialidade: "",
     registro: "",
     cpf: "",
+    nacionalidade: "brasileira",
+    estadoCivil: "",
+    rg: "",
+    rgOrgao: "",
     endereco: "",
+    cep: "",
     email: "",
     senha: "",
   });
@@ -78,6 +85,7 @@ function CadastroForm() {
       return "Informe o celular com DDD.";
     }
     if (!cpfValido(somenteDigitosCpf(form.cpf))) return "CPF inválido. Confira os números.";
+    if (form.cep.replace(/\D/g, "").length !== 8) return "CEP inválido: são 8 números.";
     if (!EMAIL_RE.test(form.email.trim())) return "Informe um e-mail válido.";
     if (form.senha.length < 6) return "A senha precisa ter pelo menos 6 caracteres.";
     return null;
@@ -105,6 +113,11 @@ function CadastroForm() {
           registro_profissional: form.registro.trim(),
           cpf: somenteDigitosCpf(form.cpf),
           endereco_cobranca: form.endereco.trim(),
+          nacionalidade: form.nacionalidade.trim(),
+          estado_civil: form.estadoCivil,
+          rg: form.rg.trim(),
+          rg_orgao: form.rgOrgao.trim(),
+          cep: form.cep.replace(/\D/g, ""),
           espaco_id: espacoId ?? undefined,
         },
       },
@@ -192,7 +205,30 @@ function CadastroForm() {
                 />
               </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label htmlFor="nacionalidade">Nacionalidade</Label>
+                <Input id="nacionalidade" {...campo("nacionalidade")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="estado-civil">Estado civil</Label>
+                <select
+                  id="estado-civil"
+                  required
+                  value={form.estadoCivil}
+                  onChange={(e) => setForm((f) => ({ ...f, estadoCivil: e.target.value }))}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="">Selecione</option>
+                  {ESTADOS_CIVIS.map((ec) => (
+                    <option key={ec} value={ec}>
+                      {ec}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
               <div className="space-y-1.5">
                 <Label htmlFor="cpf">CPF</Label>
                 <Input
@@ -205,7 +241,17 @@ function CadastroForm() {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="endereco">Endereço de cobrança</Label>
+                <Label htmlFor="rg">RG</Label>
+                <Input id="rg" {...campo("rg")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="rg-orgao">Órgão expedidor</Label>
+                <Input id="rg-orgao" placeholder="Ex: Detran-RJ" {...campo("rgOrgao")} />
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
+              <div className="space-y-1.5">
+                <Label htmlFor="endereco">Endereço</Label>
                 <Input
                   id="endereco"
                   autoComplete="street-address"
@@ -213,7 +259,22 @@ function CadastroForm() {
                   {...campo("endereco")}
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="cep">CEP</Label>
+                <Input
+                  id="cep"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  placeholder="00000-000"
+                  required
+                  value={form.cep}
+                  onChange={(e) => setForm((f) => ({ ...f, cep: formatarCep(e.target.value) }))}
+                />
+              </div>
             </div>
+            <p className="text-xs text-muted-foreground">
+              Esses dados preenchem automaticamente o seu contrato de locação com o espaço.
+            </p>
           </CardContent>
         </Card>
 

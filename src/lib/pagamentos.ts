@@ -227,6 +227,8 @@ export async function confirmarPagamento(admin: Admin, paymentId: string) {
   if (substitui && !conflito) {
     await admin.from("reservas").update({ status: "cancelada" }).eq("id", substitui.id);
     await admin.from("reserva_itens").update({ reserva_id: reserva.id }).eq("reserva_id", substitui.id);
+    // O contrato e o anexo original seguem com a reserva (texto e hash intactos).
+    await admin.from("aceites_contrato").update({ reserva_id: reserva.id }).eq("reserva_id", substitui.id);
     await admin.from("notificacoes").insert({
       espaco_id: reserva.espaco_id,
       tipo: "reagendamento",

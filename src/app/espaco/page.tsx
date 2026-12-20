@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Upload, FileText } from "lucide-react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import { NOMES_SECAO, PainelNav, type SecaoPainel } from "@/components/espaco/painel-nav";
 import { WeekView } from "@/components/agenda/week-view";
@@ -43,7 +42,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { formatCurrency, termosContratoExemplo } from "@/lib/mock-data";
+import { formatCurrency } from "@/lib/mock-data";
+import { ContratoEditor } from "@/components/contrato-editor";
 import type { ItemDb, ReservaDb, ReservaItemDb, SalaDb } from "@/lib/db-types";
 import { useEspaco } from "@/lib/espaco-context";
 import { createClient } from "@/lib/supabase/client";
@@ -114,10 +114,8 @@ export default function EspacoPage() {
   const [selecionada, setSelecionada] = useState<ReservaView | null>(null);
   const [visao, setVisao] = useState<VisaoAgenda>("dia");
   const [diaCalendario, setDiaCalendario] = useState(new Date());
-  const [termosModeloOpen, setTermosModeloOpen] = useState(false);
   const [secao, setSecao] = useState<SecaoPainel>("agenda");
   const [naoLidas, setNaoLidas] = useState(0);
-  const [arquivoTermos, setArquivoTermos] = useState<string | null>(null);
   const [reservandoInterna, setReservandoInterna] = useState(false);
   const [confirmandoCancelamento, setConfirmandoCancelamento] = useState(false);
   const [cancelandoReserva, setCancelandoReserva] = useState(false);
@@ -493,46 +491,7 @@ export default function EspacoPage() {
         </TabsContent>
 
         <TabsContent value="contrato" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                Contrato de locação
-              </CardTitle>
-              <CardDescription>
-                Documento apresentado ao cliente para aceite antes da
-                confirmação da reserva.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium hover:bg-muted">
-                  <Upload className="size-4" />
-                  Enviar novo contrato (PDF)
-                  <input
-                    type="file"
-                    accept="application/pdf,.doc,.docx"
-                    className="hidden"
-                    onChange={(e) =>
-                      setArquivoTermos(e.target.files?.[0]?.name ?? null)
-                    }
-                  />
-                </label>
-                <Button
-                  variant="outline"
-                  onClick={() => setTermosModeloOpen(true)}
-                >
-                  <FileText className="size-4" />
-                  Ver modelo de exemplo
-                </Button>
-              </div>
-
-              <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm text-muted-foreground">
-                {arquivoTermos
-                  ? `Arquivo atual: ${arquivoTermos}`
-                  : "Nenhum contrato próprio enviado ainda — o espaço está usando o modelo de exemplo da plataforma."}
-              </div>
-            </CardContent>
-          </Card>
+          <ContratoEditor espacoId={espacoId} />
         </TabsContent>
 
         <TabsContent value="marca" className="mt-4">
@@ -763,20 +722,6 @@ export default function EspacoPage() {
         onCriada={adicionarReservaInterna}
       />
 
-      <Dialog open={termosModeloOpen} onOpenChange={setTermosModeloOpen}>
-        <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Contrato de locação — modelo</DialogTitle>
-            <DialogDescription>
-              Documento de exemplo da plataforma, usado enquanto o espaço não
-              enviar um contrato próprio.
-            </DialogDescription>
-          </DialogHeader>
-          <pre className="whitespace-pre-wrap font-sans text-xs text-muted-foreground">
-            {termosContratoExemplo}
-          </pre>
-        </DialogContent>
-      </Dialog>
     </div>
     </div>
   );

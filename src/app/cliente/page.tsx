@@ -28,7 +28,7 @@ import { SalaCarrossel } from "@/components/sala-carrossel";
 import { TimeRangeSlider } from "@/components/time-range-slider";
 import { type CatalogItem } from "@/components/items-catalog";
 import { VitrineCheckout } from "@/components/vitrine-checkout";
-import { TermsGateDialog } from "@/components/terms-acceptance";
+import { ContratoAceiteDialog } from "@/components/contrato-aceite-dialog";
 import { useCart } from "@/lib/cart-context";
 import { useReservation } from "@/lib/reservation-context";
 import { useEspaco } from "@/lib/espaco-context";
@@ -199,7 +199,7 @@ export default function ClientePage() {
 
   // O servidor recalcula o valor, cria a reserva (segurando o horário) e a
   // cobrança no Asaas; aqui só levamos o cliente para a página de pagamento.
-  async function finalizarReserva() {
+  async function finalizarReserva(contratoVersao: number | null) {
     if (!sala || !data || !range) return;
     setEnviando(true);
     setErro(null);
@@ -215,6 +215,7 @@ export default function ClientePage() {
         metodo,
         cpf: temCpf ? undefined : cpf,
         itens: itensSelecionados.map(({ item, qty }) => ({ id: item.id, quantidade: qty })),
+        contratoVersao: contratoVersao ?? undefined,
       }),
     }).catch(() => null);
     const corpo = (await resposta?.json().catch(() => null)) as
@@ -612,9 +613,30 @@ export default function ClientePage() {
         </DialogContent>
       </Dialog>
 
-      <TermsGateDialog
+      {sala && data && range && (
+      <ContratoAceiteDialog
         open={termosOpen}
         onOpenChange={setTermosOpen}
+        espacoId={espacoId}
+        cpfInformado={temCpf ? undefined : cpf}
+        anexo={{
+          sala: sala.nome,
+          dia: toISODate(data),
+          inicio: range[0],
+          fim: range[1],
+          horas,
+          horasPlano,
+          valorSala: valorBase,
+          comissao,
+          itens: itensSelecionados.map(({ item, qty }) => ({
+            nome: item.nome,
+            quantidade: qty,
+            preco: item.preco,
+          })),
+          taxaProcessamento: taxaGateway,
+          formaPagamento: semCobranca ? null : metodo,
+          total: totalGeral,
+        }}
         onConfirm={finalizarReserva}
         confirmLabel={
           enviando
@@ -626,6 +648,7 @@ export default function ClientePage() {
               : "Aceitar e ir para o pagamento"
         }
       />
+      )}
     </div>
   );
 }

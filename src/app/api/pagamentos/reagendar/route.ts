@@ -18,6 +18,12 @@ import {
   horasMinimasDoCliente,
   liberarReservasExpiradas,
 } from "@/lib/pagamentos";
+import { anexoDoReagendamento, camposContratoFaltando } from "@/lib/contrato";
+import {
+  contratoVigente,
+  politicaDoAnexo,
+  registrarAceitesDaReserva,
+} from "@/lib/contrato-servidor";
 
 // Reagendamento de uma reserva já paga. Vale na hora:
 // - mesma duração ou menor: troca o horário e avisa o espaço (sem estorno
@@ -33,6 +39,8 @@ interface Pedido {
   fim: string;
   metodo?: "pix" | "cartao";
   cpf?: string;
+  /** Versão do contrato que o cliente leu e aceitou na tela. */
+  contratoVersao?: number;
 }
 
 function erro(mensagem: string, status = 400) {
@@ -73,7 +81,7 @@ async function reagendar(request: NextRequest) {
   const { data: original } = await admin
     .from("reservas")
     .select(
-      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, horas_plano, salas(nome, ativa, valor_hora, espacos(asaas_wallet_id))"
+      "id, espaco_id, cliente_id, sala_id, dia, hora_inicio, hora_fim, valor, valor_total, status, pago, horas_plano, salas(nome, ativa, valor_hora, espacos(asaas_wallet_id, nome, documento, endereco, cidade))"
     )
     .eq("id", pedido.reservaId)
     .maybeSingle();
@@ -110,6 +118,35 @@ async function reagendar(request: NextRequest) {
     return erro(`Seu plano exige no mínimo ${horasMinimas}h por reserva.`);
   }
 
+  const { data: perfil } = await admin
+    .from("perfis")
+    .select(
+      "id, nome, email, celular, cpf, asaas_customer_id, nacionalidade, estado_civil, especialidade, registro_profissional, rg, rg_orgao, endereco_cobranca, cep"
+    )
+    .eq("id", user.id)
+    .single();
+  if (!perfil) return erro("Perfil não encontrado.", 404);
+
+  // Contrato: o reagendamento gera um anexo novo, aceito como o da reserva.
+  const contrato = await contratoVigente(admin, original.espaco_id);
+  const cpfInformado = pedido.cpf?.replace(/\D/g, "") ?? "";
+  const locatario = {
+    ...perfil,
+    cpf: perfil.cpf || (cpfValido(cpfInformado) ? cpfInformado : null),
+  };
+  if (contrato) {
+    const faltando = camposContratoFaltando(locatario);
+    if (faltando.length) {
+      return erro(
+        `Complete seus dados para o contrato: ${faltando.map((c) => c.rotulo).join(", ")}.`,
+        422
+      );
+    }
+    if (pedido.contratoVersao !== contrato.versao) {
+      return erro("O contrato do espaço foi atualizado. Leia e aceite a versão nova.", 409);
+    }
+  }
+
   await liberarReservasExpiradas(admin, original.sala_id, pedido.dia);
   // Pedidos de reagendamento anteriores desta reserva que não foram pagos
   // deixam de segurar horário.
@@ -142,7 +179,13 @@ async function reagendar(request: NextRequest) {
   const sala = original.salas as unknown as {
     nome: string;
     valor_hora: number;
-    espacos: { asaas_wallet_id: string | null } | null;
+    espacos: {
+      asaas_wallet_id: string | null;
+      nome: string;
+      documento: string | null;
+      endereco: string | null;
+      cidade: string | null;
+    } | null;
   } | null;
   // Preço por hora que o cliente pagou na reserva original. Reserva coberta
   // (toda ou em parte) pelas horas do plano: as horas extras saem pelo valor
@@ -154,6 +197,42 @@ async function reagendar(request: NextRequest) {
     : centavos(valorHora * horasNovas);
   const de = formatarQuando(original.dia, inicioAtual, fimAtual);
   const para = formatarQuando(pedido.dia, pedido.inicio, pedido.fim);
+
+  async function registrarAnexo(
+    reservaId: string,
+    diferenca: ReturnType<typeof calcularReserva> | null
+  ) {
+    if (!contrato) return;
+    await registrarAceitesDaReserva(admin, {
+      contrato,
+      clienteId: user!.id,
+      locatario,
+      espaco: {
+        nome: sala?.espacos?.nome ?? "",
+        documento: sala?.espacos?.documento ?? null,
+        endereco: sala?.espacos?.endereco ?? null,
+        cidade: sala?.espacos?.cidade ?? null,
+      },
+      reservaId,
+      request,
+      anexo: {
+        ...anexoDoReagendamento({
+          sala: sala?.nome ?? "",
+          dia: pedido!.dia,
+          inicio: pedido!.inicio,
+          fim: pedido!.fim,
+          horas: horasNovas,
+          horasPlano: original!.horas_plano ?? 0,
+          novoValorSala,
+          original: { dia: original!.dia, inicio: inicioAtual, fim: fimAtual },
+          diferenca,
+          metodo: pedido!.metodo ?? null,
+        }),
+        versaoContrato: contrato.versao,
+        ...(await politicaDoAnexo(admin, original!.espaco_id)),
+      },
+    });
+  }
 
   // ---------- Mesma duração ou menor: vale na hora ----------
   if (horasNovas <= horasAtuais) {
@@ -170,6 +249,23 @@ async function reagendar(request: NextRequest) {
     if (erroTroca) {
       console.error("Falha ao reagendar (troca de horário):", erroTroca);
       return erro(`Não foi possível reagendar: ${erroTroca.message}`, 500);
+    }
+    try {
+      await registrarAnexo(original.id, null);
+    } catch (e) {
+      // Sem aceite registrado, desfaz a troca.
+      console.error(e);
+      await admin
+        .from("reservas")
+        .update({
+          dia: original.dia,
+          hora_inicio: original.hora_inicio,
+          hora_fim: original.hora_fim,
+          valor: original.valor,
+          status: original.status,
+        })
+        .eq("id", original.id);
+      return erro("Não foi possível registrar o aceite do contrato. Tente novamente.", 500);
     }
 
     const diferenca = centavos(original.valor - novoValorSala);
@@ -195,12 +291,6 @@ async function reagendar(request: NextRequest) {
     return erro("Escolha a forma de pagamento da diferença.");
   }
 
-  const { data: perfil } = await admin
-    .from("perfis")
-    .select("id, nome, email, celular, cpf, asaas_customer_id")
-    .eq("id", user.id)
-    .single();
-  if (!perfil) return erro("Perfil não encontrado.", 404);
   let cpf = perfil.cpf?.replace(/\D/g, "") ?? "";
   if (!cpf) {
     cpf = pedido.cpf?.replace(/\D/g, "") ?? "";
@@ -235,6 +325,13 @@ async function reagendar(request: NextRequest) {
   if (erroNova || !nova) {
     console.error("Falha ao reagendar (reserva da diferença):", erroNova);
     return erro(`Não foi possível reagendar: ${erroNova?.message ?? "erro desconhecido"}`, 500);
+  }
+  try {
+    await registrarAnexo(nova.id, diferenca);
+  } catch (e) {
+    console.error(e);
+    await admin.from("reservas").delete().eq("id", nova.id);
+    return erro("Não foi possível registrar o aceite do contrato. Tente novamente.", 500);
   }
 
   try {

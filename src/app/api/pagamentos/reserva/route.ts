@@ -17,6 +17,12 @@ import {
   liberarReservasExpiradas,
 } from "@/lib/pagamentos";
 import { ajustarHorasPlano, assinaturaVigente, horasCobertasPeloPlano } from "@/lib/assinaturas";
+import { camposContratoFaltando } from "@/lib/contrato";
+import {
+  contratoVigente,
+  politicaDoAnexo,
+  registrarAceitesDaReserva,
+} from "@/lib/contrato-servidor";
 
 
 interface Pedido {
@@ -27,6 +33,8 @@ interface Pedido {
   metodo: "pix" | "cartao";
   cpf?: string;
   itens?: { id: string; quantidade: number }[];
+  /** Versão do contrato que o cliente leu e aceitou na tela. */
+  contratoVersao?: number;
 }
 
 function erro(mensagem: string, status = 400) {
@@ -57,14 +65,16 @@ export async function POST(request: NextRequest) {
 
   const { data: perfil } = await admin
     .from("perfis")
-    .select("id, tipo, espaco_id, nome, email, celular, cpf, asaas_customer_id")
+    .select(
+      "id, tipo, espaco_id, nome, email, celular, cpf, asaas_customer_id, nacionalidade, estado_civil, especialidade, registro_profissional, rg, rg_orgao, endereco_cobranca, cep"
+    )
     .eq("id", user.id)
     .single();
   if (!perfil || perfil.tipo !== "cliente") return erro("Apenas clientes podem reservar.", 403);
 
   const { data: sala } = await admin
     .from("salas")
-    .select("id, nome, espaco_id, valor_hora, ativa, espacos(asaas_wallet_id)")
+    .select("id, nome, espaco_id, valor_hora, ativa, espacos(asaas_wallet_id, nome, documento, endereco, cidade)")
     .eq("id", pedido.salaId)
     .single();
   if (!sala || sala.espaco_id !== perfil.espaco_id) return erro("Sala não encontrada.", 404);
@@ -119,6 +129,22 @@ export async function POST(request: NextRequest) {
     await admin.from("perfis").update({ cpf }).eq("id", perfil.id);
   }
 
+  // Contrato: se o espaço publicou um, o cliente precisa ter os dados que ele
+  // exige e ter aceitado exatamente a versão vigente.
+  const contrato = await contratoVigente(admin, sala.espaco_id);
+  if (contrato) {
+    const faltandoNoContrato = camposContratoFaltando({ ...perfil, cpf: perfil.cpf || cpf });
+    if (faltandoNoContrato.length) {
+      return erro(
+        `Complete seus dados para o contrato: ${faltandoNoContrato.map((c) => c.rotulo).join(", ")}.`,
+        422
+      );
+    }
+    if (pedido.contratoVersao !== contrato.versao) {
+      return erro("O contrato do espaço foi atualizado. Leia e aceite a versão nova.", 409);
+    }
+  }
+
   await liberarReservasExpiradas(admin, sala.id, pedido.dia);
   if (
     await existeConflito(admin, {
@@ -165,6 +191,52 @@ export async function POST(request: NextRequest) {
         preco_unitario: i.db!.preco,
       }))
     );
+  }
+
+  // Aceite eletrônico (contrato geral + Anexo de Uso Eventual), com o IP real.
+  // Sem aceite registrado a reserva não segue.
+  if (contrato) {
+    const espacoContrato = sala.espacos as unknown as {
+      nome: string;
+      documento: string | null;
+      endereco: string | null;
+      cidade: string | null;
+    };
+    const politica = await politicaDoAnexo(admin, sala.espaco_id);
+    try {
+      await registrarAceitesDaReserva(admin, {
+        contrato,
+        clienteId: user.id,
+        locatario: { ...perfil, cpf: perfil.cpf || cpf },
+        espaco: espacoContrato,
+        reservaId: reserva.id,
+        request,
+        anexo: {
+          versaoContrato: contrato.versao,
+          sala: sala.nome,
+          dia: pedido.dia,
+          inicio: pedido.inicio,
+          fim: pedido.fim,
+          horas,
+          horasPlano,
+          valorSala: valores.valorBase,
+          comissao: valores.comissao,
+          itens: itens.map((i) => ({
+            nome: i.db!.nome,
+            quantidade: i.quantidade,
+            preco: i.db!.preco,
+          })),
+          taxaProcessamento: valores.taxaGateway,
+          formaPagamento: semCobranca ? null : pedido.metodo,
+          total: valores.totalGeral,
+          ...politica,
+        },
+      });
+    } catch (e) {
+      console.error(e);
+      await admin.from("reservas").delete().eq("id", reserva.id);
+      return erro("Não foi possível registrar o aceite do contrato. Tente novamente.", 500);
+    }
   }
 
   // Tudo coberto pelo plano: confirmada na hora, sem passar pelo Asaas.

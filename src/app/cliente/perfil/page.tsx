@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/client";
 import { enviarRedefinicaoSenha } from "@/lib/reset-password";
 import type { PerfilDb } from "@/lib/db-types";
 import { cpfValido, formatarCpf, somenteDigitosCpf } from "@/lib/cpf";
+import { ESTADOS_CIVIS, formatarCep } from "@/lib/contrato";
 
 const PLACEHOLDER_FOTO = "https://picsum.photos/seed/sem-foto/200/200";
 
@@ -40,6 +41,11 @@ export default function PerfilPage() {
       perfil.endereco_cobranca,
       perfil.celular,
       perfil.cpf,
+      perfil.nacionalidade,
+      perfil.estado_civil,
+      perfil.rg,
+      perfil.rg_orgao,
+      perfil.cep,
     ].some((c) => !c?.trim());
 
   useEffect(() => {
@@ -65,9 +71,19 @@ export default function PerfilPage() {
       perfil.registro_profissional,
       perfil.endereco_cobranca,
       perfil.celular,
+      perfil.nacionalidade,
+      perfil.estado_civil,
+      perfil.rg,
+      perfil.rg_orgao,
+      perfil.cep,
     ];
     if (campos.some((c) => !c?.trim()) || (cpfEditavel && !cpfDigitado)) {
       setErro("Todos os campos são obrigatórios.");
+      return;
+    }
+    const cep = perfil.cep!.replace(/\D/g, "");
+    if (cep.length !== 8) {
+      setErro("CEP inválido: são 8 números.");
       return;
     }
     const cpfNovo = cpfEditavel ? somenteDigitosCpf(cpfDigitado) : null;
@@ -86,6 +102,11 @@ export default function PerfilPage() {
         registro_profissional: perfil.registro_profissional!.trim(),
         endereco_cobranca: perfil.endereco_cobranca!.trim(),
         celular: perfil.celular!.trim(),
+        nacionalidade: perfil.nacionalidade!.trim(),
+        estado_civil: perfil.estado_civil,
+        rg: perfil.rg!.trim(),
+        rg_orgao: perfil.rg_orgao!.trim(),
+        cep,
         // O CPF só pode ser informado uma vez (o banco não deixa trocar depois).
         ...(cpfNovo ? { cpf: cpfNovo } : {}),
       })
@@ -231,16 +252,88 @@ export default function PerfilPage() {
               />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="endereco">Endereço de cobrança</Label>
-            <Input
-              id="endereco"
-              value={perfil.endereco_cobranca ?? ""}
-              onChange={(e) => {
-                setSalvo(false);
-                setPerfil({ ...perfil, endereco_cobranca: e.target.value });
-              }}
-            />
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="nacionalidade">Nacionalidade</Label>
+              <Input
+                id="nacionalidade"
+                value={perfil.nacionalidade ?? ""}
+                onChange={(e) => {
+                  setSalvo(false);
+                  setPerfil({ ...perfil, nacionalidade: e.target.value });
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="estado-civil">Estado civil</Label>
+              <select
+                id="estado-civil"
+                value={perfil.estado_civil ?? ""}
+                onChange={(e) => {
+                  setSalvo(false);
+                  setPerfil({ ...perfil, estado_civil: e.target.value });
+                }}
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="">Selecione</option>
+                {ESTADOS_CIVIS.map((ec) => (
+                  <option key={ec} value={ec}>
+                    {ec}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="rg">RG</Label>
+              <Input
+                id="rg"
+                value={perfil.rg ?? ""}
+                onChange={(e) => {
+                  setSalvo(false);
+                  setPerfil({ ...perfil, rg: e.target.value });
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="rg-orgao">Órgão expedidor</Label>
+              <Input
+                id="rg-orgao"
+                placeholder="Ex: Detran-RJ"
+                value={perfil.rg_orgao ?? ""}
+                onChange={(e) => {
+                  setSalvo(false);
+                  setPerfil({ ...perfil, rg_orgao: e.target.value });
+                }}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-[1fr_8rem] gap-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="endereco">Endereço</Label>
+              <Input
+                id="endereco"
+                value={perfil.endereco_cobranca ?? ""}
+                onChange={(e) => {
+                  setSalvo(false);
+                  setPerfil({ ...perfil, endereco_cobranca: e.target.value });
+                }}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="cep">CEP</Label>
+              <Input
+                id="cep"
+                inputMode="numeric"
+                placeholder="00000-000"
+                value={formatarCep(perfil.cep ?? "")}
+                onChange={(e) => {
+                  setSalvo(false);
+                  setPerfil({ ...perfil, cep: e.target.value.replace(/\D/g, "").slice(0, 8) });
+                }}
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

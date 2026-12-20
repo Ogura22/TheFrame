@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { CalendarIcon, Clock } from "lucide-react";
+import { CalendarIcon, Clock, FileText } from "lucide-react";
 import {
   Tabs,
   TabsContent,
@@ -29,7 +29,8 @@ import {
 import { Calendar } from "@/components/ui/calendar";
 import { FieldBox } from "@/components/field-box";
 import { TimeRangeSelect } from "@/components/time-range-select";
-import { TermsGateDialog } from "@/components/terms-acceptance";
+import { ContratoAceiteDialog } from "@/components/contrato-aceite-dialog";
+import { anexoDoReagendamento } from "@/lib/contrato";
 import { List } from "lucide-react";
 import { ptBR } from "date-fns/locale";
 import { cn } from "@/lib/utils";
@@ -302,6 +303,9 @@ export default function MinhasReservasPage() {
     horasExtras > 0
       ? calcularReserva(horasExtras, valorHoraReagendando, [], metodoDiferenca)
       : null;
+  const novoValorSala = usouPlano
+    ? centavos((reagendando?.valor ?? 0) + Math.max(0, horasExtras) * valorHoraReagendando)
+    : centavos(valorHoraReagendando * horasNovoRange);
   const salaNaoUsada =
     horasExtras < 0 && !usouPlano ? centavos(valorHoraReagendando * -horasExtras) : 0;
 
@@ -338,7 +342,7 @@ export default function MinhasReservasPage() {
     );
   }
 
-  async function confirmarReagendamento() {
+  async function confirmarReagendamento(contratoVersao: number | null) {
     if (!reagendando || !novaData || !novoRange) return;
     setEnviandoReagendamento(true);
     setErroReagendamento(null);
@@ -352,6 +356,7 @@ export default function MinhasReservasPage() {
         fim: novoRange[1],
         metodo: diferenca ? metodoDiferenca : undefined,
         cpf: diferenca && !temCpf ? cpf : undefined,
+        contratoVersao: contratoVersao ?? undefined,
       }),
     }).catch(() => null);
     const corpo = (await resposta?.json().catch(() => null)) as
@@ -721,6 +726,14 @@ export default function MinhasReservasPage() {
                   </div>
                 </div>
 
+                <Link
+                  href={`/cliente/contrato?reserva=${r.id}`}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                  <FileText className="size-3.5" />
+                  Ver contrato e anexo desta reserva
+                </Link>
+
                 {futura && aguardando && (
                   <DialogFooter>
                     <Button
@@ -1035,12 +1048,35 @@ export default function MinhasReservasPage() {
         </DialogContent>
       </Dialog>
 
-      <TermsGateDialog
-        open={termosReagendamentoOpen}
-        onOpenChange={setTermosReagendamentoOpen}
-        onConfirm={confirmarReagendamento}
-        confirmLabel={diferenca ? "Confirmar e pagar a diferença" : "Confirmar reagendamento"}
-      />
+      {reagendando && novaData && novoRange && (
+        <ContratoAceiteDialog
+          open={termosReagendamentoOpen}
+          onOpenChange={setTermosReagendamentoOpen}
+          espacoId={espacoId}
+          cpfInformado={diferenca && !temCpf ? cpf : undefined}
+          anexo={anexoDoReagendamento({
+            sala: reagendando.sala_nome,
+            dia: toISODate(novaData),
+            inicio: novoRange[0],
+            fim: novoRange[1],
+            horas: horasNovoRange,
+            horasPlano: reagendando.horas_plano ?? 0,
+            novoValorSala,
+            original: {
+              dia: reagendando.dia,
+              inicio: reagendando.hora_inicio,
+              fim: reagendando.hora_fim,
+            },
+            diferenca,
+            metodo: metodoDiferenca,
+          })}
+          onConfirm={async (versao) => {
+            await confirmarReagendamento(versao);
+            setTermosReagendamentoOpen(false);
+          }}
+          confirmLabel={diferenca ? "Aceitar e pagar a diferença" : "Aceitar e reagendar"}
+        />
+      )}
     </div>
   );
 }

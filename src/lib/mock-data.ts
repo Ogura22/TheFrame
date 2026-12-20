@@ -290,31 +290,6 @@ export const itens: Item[] = [
   },
 ];
 
-export const termosContratoExemplo = `CONTRATO DE LOCAÇÃO DE SALA — THE FRAME COWORKING (MODELO DE EXEMPLO)
-
-1. OBJETO
-O presente contrato tem por objeto a locação, por período determinado em horas, de sala equipada dentro das dependências do espaço, destinada à realização de procedimentos de odontologia e harmonização orofacial pelo(a) LOCATÁRIO(A) profissional devidamente habilitado(a).
-
-2. VIGÊNCIA E HORÁRIO
-A locação tem início e término conforme os horários reservados e confirmados através da plataforma, não se estendendo automaticamente além do período contratado.
-
-3. VALORES E PAGAMENTO
-O valor da locação é calculado com base no número de horas reservadas multiplicado pelo valor/hora da sala, acrescido da comissão da plataforma e da taxa do método de pagamento, conforme discriminado no resumo da reserva.
-
-4. POLÍTICA DE CANCELAMENTO E REAGENDAMENTO
-Cancelamentos ou reagendamentos solicitados com antecedência mínima definida pelo espaço não geram custo adicional. Solicitações fora desse prazo poderão estar sujeitas à cobrança integral ou parcial do valor da reserva, conforme política vigente do espaço no momento da reserva.
-
-5. MATERIAIS E ITENS ADQUIRIDOS
-Materiais, produtos e itens de conveniência solicitados pelo(a) LOCATÁRIO(A) durante o uso da sala serão cobrados separadamente, conforme valores vigentes no catálogo do espaço.
-
-6. RESPONSABILIDADES
-O(A) LOCATÁRIO(A) é responsável pela correta utilização do espaço, equipamentos e materiais disponibilizados, respondendo por danos causados por mau uso.
-
-7. ACEITE
-Ao confirmar a reserva, o(a) LOCATÁRIO(A) declara ter lido e concordado integralmente com os termos acima, bem como com a política de cancelamento vigente do espaço.
-
-(Este é um modelo de exemplo para fins de validação do protótipo — o contrato final deverá ser revisado por profissional jurídico antes do uso em produção.)`;
-
 // ---------- Perfil do cliente ----------
 
 export interface ClienteDetalhe {
