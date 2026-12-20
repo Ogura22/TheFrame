@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, MessageCircle, Users } from "lucide-react";
+import { Check, ChevronDown, MessageCircle, Users } from "lucide-react";
 import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import {
@@ -89,6 +89,7 @@ export default function ClientePage() {
     reset: resetReserva,
   } = useReservation();
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+  const [itensAbertos, setItensAbertos] = useState(false);
   const [termosOpen, setTermosOpen] = useState(false);
   const [metodo, setMetodo] = useState<MetodoPagamento>("pix");
   const [cpf, setCpf] = useState("");
@@ -184,6 +185,7 @@ export default function ClientePage() {
       metodo
     );
   const nomeMetodo = metodo === "pix" ? "Pix" : "cartão";
+  const qtdItens = itensSelecionados.reduce((s, { qty }) => s + qty, 0);
 
   // O servidor recalcula o valor, cria a reserva (segurando o horário) e a
   // cobrança no Asaas; aqui só levamos o cliente para a página de pagamento.
@@ -515,19 +517,43 @@ export default function ClientePage() {
               </ul>
             )}
 
-            <Separator />
+            {itens.length > 0 && (
+              <>
+                <Separator />
 
-            <div>
-              <p className="mb-2 font-medium">
-                Deseja adicionar algum item? (opcional)
-              </p>
-              <ItemsCatalog
-                itens={itens.map(paraCatalogo)}
-                cart={itemsCart}
-                onQtyChange={setItemQty}
-                compact
-              />
-            </div>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setItensAbertos((a) => !a)}
+                    aria-expanded={itensAbertos}
+                    className="flex w-full items-center justify-between gap-2 rounded-md py-1 text-left"
+                  >
+                    <span className="font-medium">
+                      Adicionar itens{" "}
+                      <span className="font-normal text-muted-foreground">(opcional)</span>
+                    </span>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {qtdItens > 0
+                        ? `${qtdItens} ${qtdItens === 1 ? "item" : "itens"} · ${formatCurrency(itensTotal)}`
+                        : `${itens.length} disponíveis`}
+                      <ChevronDown
+                        className={cn("size-4 transition-transform", itensAbertos && "rotate-180")}
+                      />
+                    </span>
+                  </button>
+                  {itensAbertos && (
+                    <div className="mt-2">
+                      <ItemsCatalog
+                        itens={itens.map(paraCatalogo)}
+                        cart={itemsCart}
+                        onQtyChange={setItemQty}
+                        compact
+                      />
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
 
             <Separator />
 
