@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, MessageCircle, Users } from "lucide-react";
+import { Check, MessageCircle, Users } from "lucide-react";
 import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +26,8 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { SalaCarrossel } from "@/components/sala-carrossel";
 import { TimeRangeSlider } from "@/components/time-range-slider";
-import { ItemsCatalog, type CatalogItem } from "@/components/items-catalog";
+import { type CatalogItem } from "@/components/items-catalog";
+import { VitrineCheckout } from "@/components/vitrine-checkout";
 import { TermsGateDialog } from "@/components/terms-acceptance";
 import { useCart } from "@/lib/cart-context";
 import { useReservation } from "@/lib/reservation-context";
@@ -89,7 +90,7 @@ export default function ClientePage() {
     reset: resetReserva,
   } = useReservation();
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
-  const [itensAbertos, setItensAbertos] = useState(false);
+  const [vendidos, setVendidos] = useState<Record<string, number>>({});
   const [termosOpen, setTermosOpen] = useState(false);
   const [metodo, setMetodo] = useState<MetodoPagamento>("pix");
   const [cpf, setCpf] = useState("");
@@ -115,10 +116,20 @@ export default function ClientePage() {
         .eq("ativa", true)
         .order("created_at"),
       supabase.from("itens").select("*").eq("espaco_id", espacoId).order("created_at"),
-    ]).then(([salasRes, itensRes]) => {
+      // Ranking para a vitrine do checkout; sem ele os itens só não são ordenados.
+      supabase.rpc("itens_mais_vendidos"),
+    ]).then(([salasRes, itensRes, vendidosRes]) => {
       const listaSalas = salasRes.data ?? [];
       setSalasState(listaSalas);
       setItens(itensRes.data ?? []);
+      setVendidos(
+        Object.fromEntries(
+          ((vendidosRes.data ?? []) as { item_id: string; vendidos: number }[]).map((v) => [
+            v.item_id,
+            Number(v.vendidos),
+          ])
+        )
+      );
       // Sala guardada que foi desativada: troca pela primeira disponível.
       if ((!salaId || !listaSalas.some((s) => s.id === salaId)) && listaSalas[0]) {
         setSalaId(listaSalas[0].id);
@@ -185,7 +196,6 @@ export default function ClientePage() {
       metodo
     );
   const nomeMetodo = metodo === "pix" ? "Pix" : "cartão";
-  const qtdItens = itensSelecionados.reduce((s, { qty }) => s + qty, 0);
 
   // O servidor recalcula o valor, cria a reserva (segurando o horário) e a
   // cobrança no Asaas; aqui só levamos o cliente para a página de pagamento.
@@ -469,6 +479,18 @@ export default function ClientePage() {
               </span>
             </div>
 
+            {itens.length > 0 && (
+              <>
+                <Separator />
+                <VitrineCheckout
+                  itens={itens.map(paraCatalogo)}
+                  cart={itemsCart}
+                  onQtyChange={setItemQty}
+                  vendidos={vendidos}
+                />
+              </>
+            )}
+
             <Separator />
 
             {horasPlano > 0 && (
@@ -515,44 +537,6 @@ export default function ClientePage() {
                   </li>
                 ))}
               </ul>
-            )}
-
-            {itens.length > 0 && (
-              <>
-                <Separator />
-
-                <div>
-                  <button
-                    type="button"
-                    onClick={() => setItensAbertos((a) => !a)}
-                    aria-expanded={itensAbertos}
-                    className="flex w-full items-center justify-between gap-2 rounded-md py-1 text-left"
-                  >
-                    <span className="font-medium">
-                      Adicionar itens{" "}
-                      <span className="font-normal text-muted-foreground">(opcional)</span>
-                    </span>
-                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                      {qtdItens > 0
-                        ? `${qtdItens} ${qtdItens === 1 ? "item" : "itens"} · ${formatCurrency(itensTotal)}`
-                        : `${itens.length} disponíveis`}
-                      <ChevronDown
-                        className={cn("size-4 transition-transform", itensAbertos && "rotate-180")}
-                      />
-                    </span>
-                  </button>
-                  {itensAbertos && (
-                    <div className="mt-2">
-                      <ItemsCatalog
-                        itens={itens.map(paraCatalogo)}
-                        cart={itemsCart}
-                        onQtyChange={setItemQty}
-                        compact
-                      />
-                    </div>
-                  )}
-                </div>
-              </>
             )}
 
             <Separator />
