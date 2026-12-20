@@ -264,10 +264,18 @@ export default function EspacoPage() {
       .update(dados)
       .eq("id", id)
       .select("*")
-      .single();
-    if (error || !data) return false;
+      .maybeSingle();
+    if (error) {
+      console.error("Falha ao editar sala:", error);
+      return `Não foi possível salvar: ${error.message}`;
+    }
+    // Nenhuma linha alterada: o RLS barrou (sessão vencida ou usuário que
+    // não é da equipe deste espaço).
+    if (!data) {
+      return "Não foi possível salvar: sua sessão pode ter expirado. Saia e entre de novo.";
+    }
     atualizarSala(data as SalaDb);
-    return true;
+    return null;
   }
 
   function atualizarSala(sala: SalaDb) {

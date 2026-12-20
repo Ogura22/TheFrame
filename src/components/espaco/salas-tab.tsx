@@ -390,7 +390,7 @@ function EditarSalaDialog({
 }: {
   sala: SalaDb | null;
   onOpenChange: (open: boolean) => void;
-  onSalvar: (id: string, dados: DadosSala) => Promise<boolean>;
+  onSalvar: (id: string, dados: DadosSala) => Promise<string | null>;
 }) {
   const [nome, setNome] = useState("");
   const [capacidade, setCapacidade] = useState("1");
@@ -417,14 +417,14 @@ function EditarSalaDialog({
     if (!sala || !valido) return;
     setErro(null);
     setSalvando(true);
-    const ok = await onSalvar(sala.id, {
+    const falha = await onSalvar(sala.id, {
       nome: nome.trim(),
       capacidade: cap,
       valor_hora: Math.round(valor * 100) / 100,
     });
     setSalvando(false);
-    if (!ok) {
-      setErro("Não foi possível salvar. Tente novamente.");
+    if (falha) {
+      setErro(falha);
       return;
     }
     setCarregadaId(null);
@@ -523,8 +523,8 @@ export function SalasTab({
   salas: SalaDb[];
   carregando: boolean;
   onCriar: (dados: DadosSala) => Promise<SalaDb | null>;
-  /** Salva nome, capacidade e valor/hora; devolve false se não conseguiu. */
-  onEditar: (id: string, dados: DadosSala) => Promise<boolean>;
+  /** Salva nome, capacidade e valor/hora; devolve a mensagem de erro, ou null se salvou. */
+  onEditar: (id: string, dados: DadosSala) => Promise<string | null>;
   onRemover: (id: string) => void;
   onAtualizar: (sala: SalaDb) => void;
   /** Desativa ou reativa a sala; devolve false se não conseguiu. */
